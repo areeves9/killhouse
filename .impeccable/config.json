@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "wide-tracking",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-14T03:30:07.544Z",
+        "reason": "Claude decided: L22 is a one-line title-screen subtitle styled as a game HUD label, not body text"
+      }
+    ]
+  }
+}

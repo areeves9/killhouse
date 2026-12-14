@@ -1,1 +1,38 @@
-# killhouse
+# Killhouse
+
+Tactical first-person training-range prototype. Three.js (rendering) + Rapier (physics, WASM) + TypeScript + Vite.
+
+```sh
+npm install
+npm run dev        # http://localhost:5199
+npm test           # unit tests for accuracy + weapon state
+npm run build      # typecheck + production bundle
+```
+
+## Controls
+| | Keyboard / mouse | PS5 controller (any standard gamepad) |
+|---|---|---|
+| Move | WASD | Left stick (light push = slow walk) |
+| Look | Mouse | Right stick |
+| Sprint | Shift (hold) | L3 click (latches until you stop pushing forward) |
+| Slow walk | Alt / Option (hold) | Light stick push |
+| Crouch | C | ○ |
+| Lean | Q / E | L1 / R1 |
+| Fire / Aim | LMB / RMB | R2 / L2 |
+| Reload | R | □ |
+| Fire mode (auto → semi → 3-burst) | B | D-pad ↑ |
+| Free look | V or middle mouse (hold) | R3 (toggle) |
+| Open/close door | F | △ |
+| Reset range | T | Touchpad |
+| Start / pause | Click / Esc | ✕ or Options / Options |
+
+## Reading order (how it works)
+1. `src/main.ts`: renderer, lights, and the frame loop: input → player → physics step → weapon → HUD → render.
+2. `src/input.ts`: action layer: keyboard/mouse and gamepad both produce the same per-frame actions (move, look, fire, sprint...).
+3. `src/player.ts`: kinematic character controller (capsule), crouch by shrinking the capsule, lean with a wall check, ADS FOV.
+4. `src/weapon.ts`: hitscan raycast, recoil, viewmodel (rendered in a second pass so it never clips walls), tracers/decals/sparks.
+5. `src/ballistics.ts`, `src/weaponState.ts`: pure game-feel rules (spread cone, bloom, fire rate, reload). Tuning knobs live at the top of each file.
+6. `src/level.ts`: gray-box level built from boxes; each box gets a matching physics collider.
+7. `src/audio.ts`: synthesized gunshot/click sounds via WebAudio (no asset files yet).
+
+Dev: `?preview` in the URL hides the start overlay (for screenshots).
