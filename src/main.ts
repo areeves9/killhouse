@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Input } from './input';
 import { Sfx } from './audio';
-import { buildLevel } from './level';
+import { buildLevel, type Door } from './level';
 import { Player } from './player';
 import { Weapon } from './weapon';
 import { Hud } from './hud';
@@ -14,7 +14,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false; // we render the world, then the viewmodel on top
 document.getElementById('app')!.appendChild(renderer.domElement);
 
@@ -49,9 +49,16 @@ overlay.addEventListener('click', () => {
   sfx.init();
   input.lock();
 });
-document.addEventListener('pointerlockchange', () => overlay.classList.toggle('hidden', input.locked));
 // Dev-only: ?preview hides the overlay so headless screenshots show the scene.
-if (import.meta.env.DEV && new URLSearchParams(location.search).has('preview')) overlay.classList.add('hidden');
+const preview = import.meta.env.DEV && new URLSearchParams(location.search).has('preview');
+
+/** The door under the crosshair within arm's reach, if any. */
+const INTERACT_RANGE = 2.2;
+function doorInReach(): Door | undefined {
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(player.camera.quaternion);
+  const hit = world.castRay(new RAPIER.Ray(player.camera.position, dir), INTERACT_RANGE, true, undefined, undefined, player.collider);
+  return hit ? level.doors.get(hit.collider.handle) : undefined;
+}
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -60,12 +67,17 @@ addEventListener('resize', () => {
 });
 
 // --- Main loop ---
-const clock = new THREE.Clock();
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 1 / 20); // clamp so a hitch can't tunnel us through walls
-  const now = clock.elapsedTime;
+const timer = new THREE.Timer();
+renderer.setAnimationLoop((time) => {
+  timer.update(time);
+  const dt = Math.min(timer.getDelta(), 1 / 20); // clamp so a hitch can't tunnel us through walls
+  const now = timer.getElapsed();
 
-  if (input.wasPressed('KeyT')) {
+  input.poll(dt);
+  overlay.classList.toggle('hidden', input.active || preview);
+  if (input.pressed('start')) sfx.init();
+
+  if (input.pressed('reset')) {
     level.resetTargets();
     weapon.state.refill();
     Object.assign(weapon.stats, { fired: 0, hostileHits: 0, friendlyHits: 0 });
@@ -75,15 +87,19 @@ renderer.setAnimationLoop(() => {
   world.timestep = Math.max(dt, 1 / 240);
   world.step();
   weapon.update(dt, now, input);
+  const door = doorInReach();
+  if (door && input.pressed('interact')) {
+    const p = player.body.translation();
+    level.toggleDoor(door, new THREE.Vector3(p.x, p.y, p.z));
+    sfx.click(500, 0.3);
+  }
   level.update(dt);
-  hud.update(dt, player, weapon, level);
+  hud.update(dt, player, weapon, level, input, door);
 
   renderer.clear();
   renderer.render(scene, player.camera);
   renderer.clearDepth();
   renderer.render(weapon.vmScene, weapon.vmCamera);
-
-  input.endFrame();
 });
 
 // Handy for poking at things from the browser console.

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Player } from './player';
 import type { Weapon } from './weapon';
-import type { Level } from './level';
+import type { Door, Level } from './level';
+import type { Input } from './input';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -16,12 +17,13 @@ export class Hud {
     stance: $('stance'),
     stats: $('stats'),
     reloading: $('reloading'),
+    prompt: $('prompt'),
   };
   private frames = 0;
   private fpsTime = 0;
   private fps = 0;
 
-  update(dt: number, player: Player, weapon: Weapon, level: Level): void {
+  update(dt: number, player: Player, weapon: Weapon, level: Level, input: Input, door?: Door): void {
     // Crosshair gap = where the spread cone meets the screen.
     const halfFov = THREE.MathUtils.degToRad(player.camera.fov / 2);
     const gap = 4 + (Math.tan(THREE.MathUtils.degToRad(weapon.spread)) / Math.tan(halfFov)) * (innerHeight / 2);
@@ -30,7 +32,8 @@ export class Hud {
     b.style.top = `${gap}px`;
     l.style.left = `${-gap - 8}px`;
     r.style.left = `${gap}px`;
-    this.cross.style.opacity = String(1 - player.ads);
+    // No crosshair while aiming, sprinting, or free-looking (it wouldn't show where the rifle points).
+    this.cross.style.opacity = player.freeLooking ? '0' : String((1 - player.ads) * (1 - player.sprintBlend));
 
     this.el.hit.style.opacity = String(Math.max(0, 1 - weapon.sinceHit * 5));
 
@@ -41,8 +44,21 @@ export class Hud {
     this.el.mode.textContent = s.mode.toUpperCase();
     this.el.reloading.style.display = s.reloading ? 'block' : 'none';
 
-    const lean = player.lean > 0.2 ? '  LEAN R' : player.lean < -0.2 ? '  LEAN L' : '';
-    this.el.stance.textContent = player.stance.toUpperCase() + (player.walking ? '  WALK' : '') + lean;
+    const tags = [
+      player.stance.toUpperCase(),
+      player.sprinting ? 'SPRINT' : player.slow ? 'SLOW' : '',
+      player.lean > 0.2 ? 'LEAN R' : player.lean < -0.2 ? 'LEAN L' : '',
+      player.freeLooking ? 'FREE LOOK' : '',
+    ];
+    this.el.stance.textContent = tags.filter(Boolean).join('  ');
+
+    if (door) {
+      const verb = door.goal === 0 ? 'Open' : 'Close';
+      this.el.prompt.textContent = `${input.usingPad ? '△' : 'F'}  ${verb} door`;
+      this.el.prompt.style.display = 'block';
+    } else {
+      this.el.prompt.style.display = 'none';
+    }
 
     this.frames++;
     this.fpsTime += dt;
@@ -55,7 +71,7 @@ export class Hud {
     const total = [...level.targets.values()].filter((x) => !x.friendly).length;
     const acc = st.fired ? Math.round(((st.hostileHits + st.friendlyHits) / st.fired) * 100) : 0;
     this.el.stats.textContent =
-      `${this.fps} fps\n` +
+      `${this.fps} fps  ${input.usingPad ? 'controller' : 'keyboard/mouse'}\n` +
       `spread ${weapon.spread.toFixed(2)}°  speed ${player.speed.toFixed(1)} m/s\n` +
       `hostiles ${st.hostileHits}/${total}  friendly hits ${st.friendlyHits}  accuracy ${acc}%`;
   }

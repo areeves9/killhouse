@@ -1,6 +1,9 @@
 // Pure weapon state machine: ammo, fire rate, reload. Time is passed in, never read.
 
-export type FireMode = 'auto' | 'semi';
+export type FireMode = 'auto' | 'semi' | 'burst';
+
+export const BURST_SIZE = 3;
+const MODE_CYCLE: FireMode[] = ['auto', 'semi', 'burst'];
 
 export interface WeaponSpec {
   magSize: number;
@@ -17,8 +20,10 @@ export class WeaponState {
   mode: FireMode = 'auto';
   private nextShotAt = 0;
   private reloadEndsAt: number | null = null;
-  /** Semi-auto needs the trigger released between shots. */
+  /** Semi and burst need the trigger released between pulls. */
   private triggerHeld = false;
+  /** Rounds left in the current burst; a burst finishes even if the trigger is released. */
+  private burstLeft = 0;
 
   constructor(readonly spec: WeaponSpec = RIFLE) {
     this.mag = spec.magSize;
@@ -43,8 +48,15 @@ export class WeaponState {
   trigger(held: boolean, now: number): boolean {
     const pressedThisFrame = held && !this.triggerHeld;
     this.triggerHeld = held;
-    if (!held || this.reloading || this.mag <= 0 || now < this.nextShotAt) return false;
-    if (this.mode === 'semi' && !pressedThisFrame) return false;
+    if (this.mode === 'burst' && pressedThisFrame && this.burstLeft === 0) this.burstLeft = BURST_SIZE;
+
+    const wants = this.mode === 'auto' ? held : this.mode === 'semi' ? pressedThisFrame : this.burstLeft > 0;
+    if (!wants || this.reloading || now < this.nextShotAt) return false;
+    if (this.mag <= 0) {
+      this.burstLeft = 0;
+      return false;
+    }
+    if (this.mode === 'burst') this.burstLeft -= 1;
     this.mag -= 1;
     this.nextShotAt = now + 60 / this.spec.rpm;
     return true;
@@ -54,11 +66,14 @@ export class WeaponState {
   reload(now: number): boolean {
     if (this.reloading || this.mag >= this.spec.magSize || this.reserve <= 0) return false;
     this.reloadEndsAt = now + this.spec.reloadTime;
+    this.burstLeft = 0;
     return true;
   }
 
+  /** Cycles auto → semi → burst → auto. */
   toggleMode(): void {
-    this.mode = this.mode === 'auto' ? 'semi' : 'auto';
+    this.mode = MODE_CYCLE[(MODE_CYCLE.indexOf(this.mode) + 1) % MODE_CYCLE.length];
+    this.burstLeft = 0;
   }
 
   refill(): void {

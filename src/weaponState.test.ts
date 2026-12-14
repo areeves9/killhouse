@@ -37,4 +37,15 @@ describe('WeaponState', () => {
     expect([w.mag, w.reserve]).toEqual([1, 0]);
     expect(w.reload(8)).toBe(false); // nothing left
   });
+
+  it('burst fires exactly three rounds per pull, finishing even if the trigger is released', () => {
+    const w = new WeaponState(spec);
+    w.mag = 10;
+    w.toggleMode();
+    w.toggleMode(); // auto → semi → burst
+    expect(w.mode).toBe('burst');
+    const shots = [0, 0.1, 0.2, 0.3, 0.4].map((t, i) => w.trigger(i === 0, t)); // released after first frame
+    expect(shots).toEqual([true, true, true, false, false]);
+    expect(w.trigger(true, 1)).toBe(true); // new pull starts a new burst
+  });
 });

@@ -60,8 +60,8 @@ export class Weapon {
   update(dt: number, now: number, input: Input): void {
     const s = this.state;
     s.update(now);
-    if (input.wasPressed('KeyR') && s.reload(now)) this.sfx.reload(s.spec.reloadTime);
-    if (input.wasPressed('KeyB')) {
+    if (input.pressed('reload') && s.reload(now)) this.sfx.reload(s.spec.reloadTime);
+    if (input.pressed('fireMode')) {
       s.toggleMode();
       this.sfx.click(1600, 0.15);
     }
@@ -76,9 +76,13 @@ export class Weapon {
       bloom: this.bloom,
     });
 
-    const wantsFire = input.lmb && input.locked;
-    if (wantsFire && s.mag === 0 && !s.reloading && input.wasPressed('Mouse0')) this.sfx.dryFire();
-    if (s.trigger(wantsFire, now)) this.fire();
+    // The rifle has to come up out of the sprint pose before it can fire.
+    const wantsFire = input.fire && input.active && this.player.sprintBlend < 0.25;
+    if (wantsFire && s.mag === 0 && !s.reloading && input.pressed('fire')) this.sfx.dryFire();
+    if (s.trigger(wantsFire, now)) {
+      this.fire();
+      input.rumble(0.35, 0.7, 70);
+    }
 
     // Aim drifts back to where you were pointing once you stop firing.
     if (this.sinceShot > RECOIL.recoverDelay) {
@@ -97,11 +101,11 @@ export class Weapon {
     this.sinceShot = 0;
     this.sfx.shot();
 
-    // Direction: camera forward, jittered inside the spread cone.
+    // Direction: where the rifle aims (not where the head looks), jittered inside the spread cone.
     const cam = p.camera;
-    cam.updateMatrixWorld();
+    const aim = p.aimQuaternion(this.recoil);
     const off = sampleCone(this.spread);
-    const dir = new THREE.Vector3(Math.tan(off.yaw), Math.tan(off.pitch), -1).normalize().applyQuaternion(cam.quaternion);
+    const dir = new THREE.Vector3(Math.tan(off.yaw), Math.tan(off.pitch), -1).normalize().applyQuaternion(aim);
     const origin = cam.position.clone();
 
     const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(origin, dir), RANGE, true, undefined, undefined, p.collider);
@@ -119,14 +123,18 @@ export class Weapon {
         this.sfx.hit();
         this.fx.sparks(end, normal, target.friendly ? 0x6fa8ff : 0xffb070);
       } else {
-        this.fx.decal(end, normal);
+        // Holes in a door ride along with it when it swings.
+        this.fx.decal(end, normal, this.level.doors.get(hit.collider.handle)?.hinge);
         this.fx.sparks(end, normal, 0xfff0c0);
       }
     }
 
     // Tracer starts roughly at the muzzle, in world space.
-    const muzzleCam = new THREE.Vector3().lerpVectors(new THREE.Vector3(0.12, -0.1, -0.6), new THREE.Vector3(0, -0.03, -0.6), p.ads);
-    this.fx.tracer(muzzleCam.applyMatrix4(cam.matrixWorld), end);
+    const muzzle = new THREE.Vector3()
+      .lerpVectors(new THREE.Vector3(0.12, -0.1, -0.6), new THREE.Vector3(0, -0.03, -0.6), p.ads)
+      .applyQuaternion(aim)
+      .add(origin);
+    this.fx.tracer(muzzle, end);
 
     // Recoil: less when crouched or aimed.
     const steady = (p.stance === 'crouching' ? 0.65 : 1) * THREE.MathUtils.lerp(1, 0.75, p.ads);
@@ -152,14 +160,15 @@ export class Weapon {
     this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 120);
 
     // Sway lags behind mouse movement.
-    const swayTarget = new THREE.Vector2(-input.mouseDx, input.mouseDy).multiplyScalar(0.0004 * (1 - p.ads * 0.8));
+    const swayTarget = new THREE.Vector2(-input.lookDx, input.lookDy).multiplyScalar(0.0004 * (1 - p.ads * 0.8));
     swayTarget.clampLength(0, 0.03);
     this.sway.lerp(swayTarget, 1 - Math.exp(-10 * dt));
 
     const t = performance.now() / 1000;
-    const moving = Math.min(p.speed / 3.4, 1) * (1 - p.ads * 0.9);
-    const bobX = Math.sin(t * 7) * 0.008 * moving;
-    const bobY = Math.abs(Math.cos(t * 7)) * 0.01 * moving;
+    const moving = Math.min(p.speed / 3.4, 1.6) * (1 - p.ads * 0.9);
+    const bobRate = 7 + p.sprintBlend * 3;
+    const bobX = Math.sin(t * bobRate) * 0.008 * moving;
+    const bobY = Math.abs(Math.cos(t * bobRate)) * 0.01 * moving;
 
     const pos = new THREE.Vector3().lerpVectors(HIP, ADS, p.ads);
     pos.x += this.sway.x + bobX;
@@ -171,9 +180,23 @@ export class Weapon {
     this.reloadBlend = THREE.MathUtils.damp(this.reloadBlend, reloadDip, 10, dt);
     pos.y -= this.reloadBlend * 0.12;
 
+    // Sprint: carry the rifle low and canted across the body.
+    const sb = p.sprintBlend;
+    pos.x -= sb * 0.04;
+    pos.y -= sb * 0.06;
+
     g.position.copy(pos);
-    g.rotation.set(this.kick * 0.06 - this.reloadBlend * 0.5, this.sway.x * 2, -p.lean * 0.12 + this.reloadBlend * 0.6);
+    g.rotation.set(
+      this.kick * 0.06 - this.reloadBlend * 0.5 - sb * 0.45,
+      this.sway.x * 2 + sb * 0.8,
+      -p.lean * 0.12 + this.reloadBlend * 0.6 + sb * 0.3,
+    );
+
+    // Free look: counter-rotate so the rifle keeps pointing at the aim point while the head turns.
+    p.camera.updateMatrixWorld();
+    this.rig.quaternion.copy(p.camera.quaternion).invert().multiply(p.aimQuaternion(this.recoil));
   }
+  private rig = new THREE.Group();
   private reloadBlend = 0;
 
   private buildViewmodel(): void {
@@ -197,7 +220,8 @@ export class Weapon {
     part(0.012, 0.03, 0.015, 0.014, -0.012, 0.1);
     part(0.004, 0.028, 0.006, 0, -0.012, -0.3);
     this.gun.scale.setScalar(0.85);
-    this.vmScene.add(this.gun);
+    this.rig.add(this.gun);
+    this.vmScene.add(this.rig);
 
     this.vmScene.add(new THREE.HemisphereLight(0xdde6ff, 0x404040, 1.6));
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -240,7 +264,7 @@ class HitFx {
   private pointPos: Float32Array;
   private pointCol: Float32Array;
 
-  constructor(scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene) {
     const decalGeo = new THREE.CircleGeometry(0.03, 10);
     const decalMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a, polygonOffset: true, polygonOffsetFactor: -2 });
     for (let i = 0; i < 150; i++) {
@@ -272,13 +296,15 @@ class HitFx {
     for (let i = 0; i < MAX; i++) this.particles.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0 });
   }
 
-  decal(at: THREE.Vector3, normal: THREE.Vector3): void {
+  decal(at: THREE.Vector3, normal: THREE.Vector3, parent?: THREE.Object3D): void {
     const d = this.decals[this.decalIdx];
     this.decalIdx = (this.decalIdx + 1) % this.decals.length;
+    this.scene.attach(d); // detach from any previous parent before reuse
     d.position.copy(at).addScaledVector(normal, 0.003);
     d.lookAt(at.clone().add(normal));
     d.rotation.z = Math.random() * Math.PI;
     d.visible = true;
+    parent?.attach(d);
   }
 
   sparks(at: THREE.Vector3, normal: THREE.Vector3, color: number): void {

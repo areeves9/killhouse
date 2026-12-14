@@ -29,6 +29,7 @@ const C = {
   hostile: 0xd8572a,
   friendly: 0x3f7fd0,
   post: 0x333333,
+  door: 0x7a5230,
 };
 
 export interface Target {
@@ -40,8 +41,20 @@ export interface Target {
   fall: number;
 }
 
+export interface Door {
+  hinge: THREE.Group;
+  body: RAPIER.RigidBody;
+  /** Current and goal swing angle, radians around Y. 0 = closed. */
+  angle: number;
+  goal: number;
+}
+
 export interface Level {
   targets: Map<number, Target>;
+  /** Keyed by collider handle, so a raycast hit can find its door. */
+  doors: Map<number, Door>;
+  /** Open (away from the player) or close a door. */
+  toggleDoor(door: Door, playerPos: THREE.Vector3): void;
   spawn: THREE.Vector3;
   update(dt: number): void;
   resetTargets(): void;
@@ -102,6 +115,31 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
   box(11.8, 2.2, -6.2, 13.6, H, -6, C.wall); // lintel
   box(13.5, 0, -12.5, 15, 1.1, -11.5, C.crate); // cover inside
 
+  // --- Hinged door in that doorway ---
+  const doors = new Map<number, Door>();
+  function door(hx: number, hz: number, width: number, height: number): void {
+    const hinge = new THREE.Group();
+    hinge.position.set(hx, 0, hz);
+    const panel = new THREE.Mesh(geo, toon(C.door));
+    panel.scale.set(width - 0.04, height - 0.02, 0.05);
+    panel.position.set(width / 2, height / 2, 0);
+    panel.castShadow = panel.receiveShadow = true;
+    const knob = new THREE.Mesh(geo, toon(C.post));
+    knob.scale.set(0.05, 0.05, 0.12);
+    knob.position.set(width - 0.15, 1.0, 0);
+    hinge.add(panel, knob);
+    scene.add(hinge);
+
+    // Kinematic body at the hinge: rotating it swings the collider, and the player collides with it.
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(hx, 0, hz));
+    const collider = world.createCollider(
+      RAPIER.ColliderDesc.cuboid(width / 2 - 0.04, height / 2 - 0.01, 0.03).setTranslation(width / 2, height / 2, 0),
+      body,
+    );
+    doors.set(collider.handle, { hinge, body, angle: 0, goal: 0 });
+  }
+  door(11.8, -6.1, 1.8, 2.2);
+
   // --- Targets ---
   const targets = new Map<number, Target>();
   const plateGeo = new THREE.BoxGeometry(0.5, 0.7, 0.04);
@@ -153,10 +191,33 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
   target(16.5, 0, -15, -0.4);
   target(12.5, 0, -16.5, 0, true);
 
+  const DOOR_OPEN = THREE.MathUtils.degToRad(100);
+  const DOOR_SPEED = 3.2; // rad/s
+  const q = new THREE.Quaternion();
+
   return {
     targets,
+    doors,
     spawn: new THREE.Vector3(0, 0, 12),
+    toggleDoor(d: Door, playerPos: THREE.Vector3) {
+      if (d.goal !== 0) {
+        d.goal = 0;
+        return;
+      }
+      // Doors are built closed along +x, so a positive angle swings the free end toward -z.
+      // Swing away from the player: positive if they stand on the +z side.
+      const side = Math.sign(playerPos.z - d.hinge.position.z) || 1;
+      d.goal = side * DOOR_OPEN;
+    },
     update(dt: number) {
+      for (const d of doors.values()) {
+        if (d.angle === d.goal) continue;
+        const step = DOOR_SPEED * dt;
+        d.angle = Math.abs(d.goal - d.angle) <= step ? d.goal : d.angle + Math.sign(d.goal - d.angle) * step;
+        d.hinge.rotation.y = d.angle;
+        q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, d.angle);
+        d.body.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
+      }
       for (const t of targets.values()) {
         const goal = t.down ? 1 : 0;
         t.fall += Math.sign(goal - t.fall) * Math.min(Math.abs(goal - t.fall), dt * 7);
