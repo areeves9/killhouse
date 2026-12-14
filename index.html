@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Killhouse</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">
+      <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+      <div id="hitmarker"></div>
+      <div id="ammo"><span id="mag">30</span><span class="sep">/</span><span id="reserve">90</span><div id="mode">AUTO</div></div>
+      <div id="stance">STANDING</div>
+      <div id="stats"></div>
+      <div id="reloading">RELOADING</div>
+    </div>
+    <div id="overlay">
+      <div class="panel">
+        <h1>KILLHOUSE</h1>
+        <p class="sub">Training Facility — Phase 1 &amp; 2</p>
+        <p class="go">Click to deploy</p>
+        <table>
+          <tr><td>WASD</td><td>Move</td></tr>
+          <tr><td>Shift</td><td>Walk (quiet, steadier)</td></tr>
+          <tr><td>C</td><td>Crouch toggle</td></tr>
+          <tr><td>Q / E</td><td>Lean left / right</td></tr>
+          <tr><td>LMB</td><td>Fire</td></tr>
+          <tr><td>RMB</td><td>Aim down sights</td></tr>
+          <tr><td>R</td><td>Reload</td></tr>
+          <tr><td>B</td><td>Fire mode (auto / semi)</td></tr>
+          <tr><td>T</td><td>Reset targets</td></tr>
+          <tr><td>Esc</td><td>Pause</td></tr>
+        </table>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
