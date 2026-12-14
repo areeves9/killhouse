@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Killhouse</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">
+      <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+      <div id="hitmarker"></div>
+      <div id="ammo"><span id="mag">30</span><span class="sep">/</span><span id="reserve">90</span><div id="mode">AUTO</div></div>
+      <div id="stance">STANDING</div>
+      <div id="stats"></div>
+      <div id="reloading">RELOADING</div>
+      <div id="prompt"></div>
+    </div>
+    <div id="overlay">
+      <div class="panel">
+        <h1>KILLHOUSE</h1>
+        <p class="sub">Training Facility — Phase 1 &amp; 2</p>
+        <p class="go">Click to deploy · or press ✕ / Options on a controller</p>
+        <table>
+          <tr><th></th><th>Keyboard / mouse</th><th>PS5 controller</th></tr>
+          <tr><td>Move</td><td>WASD</td><td>Left stick (light push = slow)</td></tr>
+          <tr><td>Look</td><td>Mouse</td><td>Right stick</td></tr>
+          <tr><td>Sprint</td><td>Shift (hold)</td><td>L3 (click)</td></tr>
+          <tr><td>Slow walk</td><td>Alt / Option (hold)</td><td>Light stick push</td></tr>
+          <tr><td>Crouch</td><td>C</td><td>○</td></tr>
+          <tr><td>Lean</td><td>Q / E</td><td>L1 / R1</td></tr>
+          <tr><td>Fire / Aim</td><td>LMB / RMB</td><td>R2 / L2</td></tr>
+          <tr><td>Reload</td><td>R</td><td>□</td></tr>
+          <tr><td>Fire mode</td><td>B</td><td>D-pad ↑</td></tr>
+          <tr><td>Free look</td><td>V or middle mouse (hold)</td><td>R3 (toggle)</td></tr>
+          <tr><td>Door</td><td>F</td><td>△</td></tr>
+          <tr><td>Reset range</td><td>T</td><td>Touchpad</td></tr>
+          <tr><td>Pause</td><td>Esc</td><td>Options</td></tr>
+        </table>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
