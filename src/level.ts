@@ -1,35 +1,12 @@
-// Gray-box training facility: every solid is an axis-aligned box with a matching Rapier collider.
+// Training facility: every solid is an axis-aligned box with a matching Rapier collider.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-
-const gradient = (() => {
-  const tones = new Uint8Array([70, 140, 205, 255]);
-  const tex = new THREE.DataTexture(tones, tones.length, 1, THREE.RedFormat);
-  tex.minFilter = tex.magFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
-})();
-
-const materials = new Map<number, THREE.MeshToonMaterial>();
-export function toon(color: number): THREE.MeshToonMaterial {
-  let m = materials.get(color);
-  if (!m) {
-    m = new THREE.MeshToonMaterial({ color, gradientMap: gradient });
-    materials.set(color, m);
-  }
-  return m;
-}
+import { OUTLINE, addOutline, outlinedBox, surface, toon, type Surface } from './surfaces';
 
 const C = {
-  floor: 0x8a8478,
-  wall: 0xc9c2b4,
-  trim: 0x6d7a80,
-  crate: 0xb07a3c,
-  concrete: 0x9a9a92,
   hostile: 0xd8572a,
   friendly: 0x3f7fd0,
-  post: 0x333333,
-  door: 0x7a5230,
+  post: 0x2a2c2e,
 };
 
 export interface Target {
@@ -61,71 +38,65 @@ export interface Level {
 }
 
 export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
-  const geo = new THREE.BoxGeometry(1, 1, 1);
-
   /** Box from min corner (x0,y0,z0) to max corner (x1,y1,z1). Corner form makes layout easier to read. */
-  function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number): void {
+  function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Surface): void {
     const [w, h, d] = [x1 - x0, y1 - y0, z1 - z0];
     const [cx, cy, cz] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
-    const mesh = new THREE.Mesh(geo, toon(color));
-    mesh.scale.set(w, h, d);
+    // The floor is one huge slab: an outline on it would only show at the far edges.
+    const mesh = outlinedBox(w, h, d, surface(look), look === 'tile' ? 0 : OUTLINE.world);
     mesh.position.set(cx, cy, cz);
-    mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(cx, cy, cz));
   }
 
   // --- Shell: floor and perimeter (x -20..20, z -30..20) ---
-  box(-20, -0.5, -30, 20, 0, 20, C.floor);
-  box(-20.5, 0, -30.5, 20.5, 5, -30, C.wall);
-  box(-20.5, 0, 20, 20.5, 5, 20.5, C.wall);
-  box(-20.5, 0, -30, -20, 5, 20, C.wall);
-  box(20, 0, -30, 20.5, 5, 20, C.wall);
+  box(-20, -0.5, -30, 20, 0, 20, 'tile');
+  box(-20.5, 0, -30.5, 20.5, 5, -30, 'plaster');
+  box(-20.5, 0, 20, 20.5, 5, 20.5, 'plaster');
+  box(-20.5, 0, -30, -20, 5, 20, 'plaster');
+  box(20, 0, -30, 20.5, 5, 20, 'plaster');
 
   // --- Firing range (left): bench, lane dividers ---
-  box(-19, 0, 7.5, -7, 1.1, 8.1, C.trim); // bench, shoot over it
-  for (const x of [-19.2, -13, -6.8]) box(x - 0.1, 0, -28, x + 0.1, 2.5, 7.5, C.concrete);
-  box(-20, 0, -29.5, -6.7, 4, -29, C.concrete); // backstop
+  box(-19, 0, 7.5, -7, 1.1, 8.1, 'wood'); // bench, shoot over it
+  for (const x of [-19.2, -13, -6.8]) box(x - 0.1, 0, -28, x + 0.1, 2.5, 7.5, 'concrete');
+  box(-20, 0, -29.5, -6.7, 4, -29, 'wood'); // backstop
 
   // --- Center: pillars for leaning, low wall for crouch cover, crates ---
-  box(-1.5, 0, -2.6, -0.5, 4, -1.6, C.concrete);
-  box(2.5, 0, -7.5, 3.5, 4, -6.5, C.concrete);
-  box(-2, 0, 3, 4, 1.0, 3.4, C.concrete); // waist-high wall
-  box(-4.5, 0, -10, -3.3, 1.2, -8.8, C.crate);
-  box(-4.3, 1.2, -9.8, -3.5, 2.0, -9.0, C.crate);
-  box(0.5, 0, -12, 1.7, 1.2, -10.8, C.crate);
+  box(-1.5, 0, -2.6, -0.5, 4, -1.6, 'concrete');
+  box(2.5, 0, -7.5, 3.5, 4, -6.5, 'concrete');
+  box(-2, 0, 3, 4, 1.0, 3.4, 'concrete'); // waist-high wall
+  box(-4.5, 0, -10, -3.3, 1.2, -8.8, 'crate');
+  box(-4.3, 1.2, -9.8, -3.5, 2.0, -9.0, 'crate');
+  box(0.5, 0, -12, 1.7, 1.2, -10.8, 'crate');
 
   // --- Crawl tunnel: 1.3m clearance, crouch-only ---
-  box(2.6, 0, -16, 2.9, 1.3, -12, C.trim);
-  box(5.1, 0, -16, 5.4, 1.3, -12, C.trim);
-  box(2.6, 1.3, -16, 5.4, 1.55, -12, C.concrete);
+  box(2.6, 0, -16, 2.9, 1.3, -12, 'metal');
+  box(5.1, 0, -16, 5.4, 1.3, -12, 'metal');
+  box(2.6, 1.3, -16, 5.4, 1.55, -12, 'concrete');
 
   // --- Stairs up to an overwatch platform (0.2m steps; autostep handles them) ---
-  for (let i = 0; i < 6; i++) box(14, 0, 3.5 - i * 0.5, 17, (i + 1) * 0.2, 4 - i * 0.5, C.concrete);
-  box(12, 0, -3, 18, 1.2, 1.0, C.concrete);
-  box(12, 1.2, -3.1, 18, 2.2, -3, C.trim); // railing (front lip)
+  for (let i = 0; i < 6; i++) box(14, 0, 3.5 - i * 0.5, 17, (i + 1) * 0.2, 4 - i * 0.5, 'concrete');
+  box(12, 0, -3, 18, 1.2, 1.0, 'concrete');
+  box(12, 1.2, -3.1, 18, 2.2, -3, 'metal'); // railing (front lip)
 
   // --- Room with a doorway (x 8..18, z -18..-6) ---
   const H = 3;
-  box(8, 0, -18.2, 18.2, H, -18, C.wall); // back
-  box(8, 0, -18, 8.2, H, -6, C.wall); // left
-  box(18, 0, -18, 18.2, H, -6, C.wall); // right
-  box(8, 0, -6.2, 11.8, H, -6, C.wall); // front, left of door
-  box(13.6, 0, -6.2, 18.2, H, -6, C.wall); // front, right of door
-  box(11.8, 2.2, -6.2, 13.6, H, -6, C.wall); // lintel
-  box(13.5, 0, -12.5, 15, 1.1, -11.5, C.crate); // cover inside
+  box(8, 0, -18.2, 18.2, H, -18, 'brick'); // back
+  box(8, 0, -18, 8.2, H, -6, 'brick'); // left
+  box(18, 0, -18, 18.2, H, -6, 'brick'); // right
+  box(8, 0, -6.2, 11.8, H, -6, 'brick'); // front, left of door
+  box(13.6, 0, -6.2, 18.2, H, -6, 'brick'); // front, right of door
+  box(11.8, 2.2, -6.2, 13.6, H, -6, 'brick'); // lintel
+  box(13.5, 0, -12.5, 15, 1.1, -11.5, 'crate'); // cover inside
 
   // --- Hinged door in that doorway ---
   const doors = new Map<number, Door>();
   function door(hx: number, hz: number, width: number, height: number): void {
     const hinge = new THREE.Group();
     hinge.position.set(hx, 0, hz);
-    const panel = new THREE.Mesh(geo, toon(C.door));
-    panel.scale.set(width - 0.04, height - 0.02, 0.05);
+    const panel = outlinedBox(width - 0.04, height - 0.02, 0.05, surface('metal'), OUTLINE.prop);
     panel.position.set(width / 2, height / 2, 0);
-    panel.castShadow = panel.receiveShadow = true;
-    const knob = new THREE.Mesh(geo, toon(C.post));
-    knob.scale.set(0.05, 0.05, 0.12);
+    const knob = outlinedBox(0.05, 0.05, 0.12, toon(C.post), OUTLINE.prop);
     knob.position.set(width - 0.15, 1.0, 0);
     hinge.add(panel, knob);
     scene.add(hinge);
@@ -158,10 +129,12 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
     plate.position.y = 0.95;
     const head = new THREE.Mesh(headGeo, toon(color));
     head.position.y = 1.43;
-    for (const m of [post, plate, head]) {
+    const dims: [number, number, number][] = [[0.05, 0.6, 0.05], [0.5, 0.7, 0.04], [0.22, 0.25, 0.04]];
+    [post, plate, head].forEach((m, i) => {
       m.castShadow = true;
+      addOutline(m, ...dims[i], OUTLINE.prop);
       pivot.add(m);
-    }
+    });
     scene.add(pivot);
 
     // Collider covers plate + head, rotated with the target.

@@ -7,7 +7,7 @@ import type { Level } from './level';
 import type { Sfx } from './audio';
 import { WeaponState } from './weaponState';
 import { addBloom, recoverBloom, sampleCone, spreadDegrees } from './ballistics';
-import { toon } from './level';
+import { addOutline, toon } from './surfaces';
 
 const RECOIL = {
   kickPitch: 0.0095, // radians per shot
@@ -206,6 +206,7 @@ export class Weapon {
     const part = (w: number, h: number, d: number, x: number, y: number, z: number, m = dark) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
       mesh.position.set(x, y, z);
+      addOutline(mesh, w, h, d, 0.0025); // thin ink rim to match the world
       this.gun.add(mesh);
       return mesh;
     };
