@@ -17,6 +17,11 @@ const RECOIL = {
 };
 const HIP = new THREE.Vector3(0.13, -0.13, -0.52);
 const ADS = new THREE.Vector3(0, 0, -0.44);
+/** Low-ready pose: radians of muzzle-down pitch, inward yaw, cant; plus a small drop in metres. */
+const LOW_READY = { pitch: 0.4, yaw: 0.12, roll: 0.1, drop: 0 };
+/** Pistol grip in gun space (after the 0.85 scale): the pivot for low ready, so the rifle tips at the hand. */
+const LOW_PIVOT = new THREE.Vector3(0, -0.1, 0.09);
+const LOW_TURN = new THREE.Euler();
 const RANGE = 300;
 
 export interface ShotStats {
@@ -78,8 +83,8 @@ export class Weapon {
       focus: this.player.focus,
     });
 
-    // The rifle has to come up out of the sprint pose before it can fire.
-    const wantsFire = input.fire && input.active && this.player.sprintBlend < 0.25;
+    // The rifle has to come up out of the sprint or low-ready pose before it can fire.
+    const wantsFire = input.fire && input.active && this.player.sprintBlend < 0.25 && this.player.lowBlend < 0.25;
     if (wantsFire && s.mag === 0 && !s.reloading && input.pressed('fire')) this.sfx.dryFire();
     if (s.trigger(wantsFire, now)) {
       this.fire();
@@ -187,11 +192,20 @@ export class Weapon {
     pos.x -= sb * 0.04;
     pos.y -= sb * 0.06;
 
+    // Low ready: muzzle tipped toward the floor ahead, pivoting at the grip hand.
+    const lb = p.lowBlend;
+    if (lb > 0.001) {
+      LOW_TURN.set(-lb * LOW_READY.pitch, lb * LOW_READY.yaw, lb * LOW_READY.roll);
+      const swung = LOW_PIVOT.clone().applyEuler(LOW_TURN);
+      pos.add(LOW_PIVOT).sub(swung);
+      pos.y -= lb * LOW_READY.drop;
+    }
+
     g.position.copy(pos);
     g.rotation.set(
-      this.kick * 0.06 - this.reloadBlend * 0.5 - sb * 0.45,
-      this.sway.x * 2 + sb * 0.8,
-      -p.lean * 0.12 + this.reloadBlend * 0.6 + sb * 0.3,
+      this.kick * 0.06 - this.reloadBlend * 0.5 - sb * 0.45 - lb * LOW_READY.pitch,
+      this.sway.x * 2 + sb * 0.8 + lb * LOW_READY.yaw,
+      -p.lean * 0.12 + this.reloadBlend * 0.6 + sb * 0.3 + lb * LOW_READY.roll,
     );
 
     // Free look: counter-rotate so the rifle keeps pointing at the aim point while the head turns.

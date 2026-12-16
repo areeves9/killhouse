@@ -36,7 +36,9 @@ export class Hud {
     l.style.left = `${-gap - 8}px`;
     r.style.left = `${gap}px`;
     // No crosshair while aiming, sprinting, or free-looking (it wouldn't show where the rifle points).
-    this.cross.style.opacity = player.freeLooking ? '0' : String((1 - player.ads) * (1 - player.sprintBlend));
+    this.cross.style.opacity = player.freeLooking
+      ? '0'
+      : String((1 - player.ads) * (1 - player.sprintBlend) * (1 - player.lowBlend));
 
     this.el.hit.style.opacity = String(Math.max(0, 1 - weapon.sinceHit * 5));
 
@@ -52,6 +54,7 @@ export class Hud {
       player.sprinting ? 'SPRINT' : player.slow ? 'SLOW' : '',
       player.lean > 0.2 ? 'LEAN R' : player.lean < -0.2 ? 'LEAN L' : '',
       player.focus > 0.5 ? 'FOCUS' : '',
+      player.lowReady ? 'LOW READY' : '',
       player.freeLooking ? 'FREE LOOK' : '',
     ];
     this.el.stance.textContent = tags.filter(Boolean).join('  ');

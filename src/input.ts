@@ -1,7 +1,7 @@
 // Action-based input. Keyboard/mouse and gamepad both feed the same per-frame actions,
 // so gameplay code never asks "which key?", only "is the player firing?".
 
-export type Action = 'crouch' | 'reload' | 'fireMode' | 'reset' | 'fire' | 'interact' | 'start';
+export type Action = 'crouch' | 'reload' | 'fireMode' | 'reset' | 'fire' | 'interact' | 'start' | 'lowReady';
 
 // Standard Gamepad mapping (DualSense / DualShock / Xbox in Chrome).
 const PAD = {
@@ -180,6 +180,7 @@ export class Input {
     if (kp('KeyC') || bp(PAD.circle)) this.pressedActions.add('crouch');
     if (kp('KeyR') || bp(PAD.square)) this.pressedActions.add('reload');
     if (kp('KeyB') || bp(PAD.up)) this.pressedActions.add('fireMode');
+    if (kp('KeyX') || bp(PAD.down)) this.pressedActions.add('lowReady');
     if (kp('KeyT') || bp(PAD.touchpad) || bp(PAD.create)) this.pressedActions.add('reset');
     if (kp('KeyF') || bp(PAD.triangle)) this.pressedActions.add('interact');
     if (this.lmbPressed || (trig(PAD.r2) && !this.padPrev[PAD.r2])) this.pressedActions.add('fire');
