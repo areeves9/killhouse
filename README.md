@@ -18,7 +18,8 @@ npm run build      # typecheck + production bundle
 | Slow walk | Alt / Option (hold) | Light stick push |
 | Crouch | C | ○ |
 | Lean | Q / E | L1 / R1 |
-| Fire / Aim | LMB / RMB | R2 / L2 |
+| Fire / Aim | LMB / RMB | R2 / L2 (full pull) |
+| Focus (light zoom) | Z (hold) | L2 (light pull) |
 | Reload | R | □ |
 | Fire mode (auto → semi → 3-burst) | B | D-pad ↑ |
 | Free look | V or middle mouse (hold) | R3 (toggle) |

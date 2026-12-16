@@ -74,6 +74,8 @@ export class Weapon {
       speed: this.player.speed,
       ads: this.player.ads,
       bloom: this.bloom,
+      slow: this.player.slow,
+      focus: this.player.focus,
     });
 
     // The rifle has to come up out of the sprint pose before it can fire.

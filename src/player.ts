@@ -12,7 +12,7 @@ const ADS_SPEED_MUL = 0.6;
 const ACCEL = 14; // how fast velocity reaches the target speed
 const GRAVITY = 20;
 const LEAN = { dist: 0.38, roll: THREE.MathUtils.degToRad(13), speed: 7 };
-const FOV = { hip: 75, ads: 52, sprintAdd: 6 };
+const FOV = { hip: 75, focus: 63, ads: 52, sprintAdd: 6 };
 const FREE_LOOK = { yaw: THREE.MathUtils.degToRad(110), pitch: THREE.MathUtils.degToRad(65), returnSpeed: 10 };
 const SENS = 0.0022;
 
@@ -27,6 +27,8 @@ export class Player {
   stance: Stance = 'standing';
   /** 0..1 aim-down-sights blend. */
   ads = 0;
+  /** 0..1 blend for focus (light zoom, sights stay down). */
+  focus = 0;
   /** -1..1 lean blend (negative = left). */
   lean = 0;
   /** Actual horizontal speed after collisions, m/s. */
@@ -67,7 +69,7 @@ export class Player {
   /** recoil: extra pitch/yaw (radians) layered on top of aim, owned by the weapon. */
   update(dt: number, input: Input, canAds: boolean, recoil: { pitch: number; yaw: number }): void {
     // --- Look: free look turns the head only; aim (and the rifle) stays put ---
-    const sens = SENS * THREE.MathUtils.lerp(1, 0.6, this.ads);
+    const sens = SENS * THREE.MathUtils.lerp(1, 0.6, this.ads) * THREE.MathUtils.lerp(1, 0.85, this.focus);
     if (input.freeLook) {
       this.freeYaw = THREE.MathUtils.clamp(this.freeYaw - input.lookDx * SENS, -FREE_LOOK.yaw, FREE_LOOK.yaw);
       this.freePitch = THREE.MathUtils.clamp(this.freePitch - input.lookDy * SENS, -FREE_LOOK.pitch, FREE_LOOK.pitch);
@@ -92,7 +94,11 @@ export class Player {
     // --- ADS ---
     const adsGoal = canAds && input.ads && !this.sprinting ? 1 : 0;
     this.ads = THREE.MathUtils.damp(this.ads, adsGoal, 14, dt);
-    const fov = THREE.MathUtils.lerp(FOV.hip, FOV.ads, this.ads) + FOV.sprintAdd * this.sprintBlend;
+    // --- Focus: a light zoom from the hip. ADS takes over when both are held. ---
+    const focusGoal = input.focus && !this.sprinting && adsGoal === 0 ? 1 : 0;
+    this.focus = THREE.MathUtils.damp(this.focus, focusGoal, 10, dt);
+    const hipFov = THREE.MathUtils.lerp(FOV.hip, FOV.focus, this.focus);
+    const fov = THREE.MathUtils.lerp(hipFov, FOV.ads, this.ads) + FOV.sprintAdd * this.sprintBlend;
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

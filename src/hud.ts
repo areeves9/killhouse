@@ -22,11 +22,14 @@ export class Hud {
   private frames = 0;
   private fpsTime = 0;
   private fps = 0;
+  /** Spread as drawn: eased toward the real value so the pips glide instead of jumping. */
+  private shownSpread = 0;
 
   update(dt: number, player: Player, weapon: Weapon, level: Level, input: Input, door?: Door): void {
     // Crosshair gap = where the spread cone meets the screen.
     const halfFov = THREE.MathUtils.degToRad(player.camera.fov / 2);
-    const gap = 4 + (Math.tan(THREE.MathUtils.degToRad(weapon.spread)) / Math.tan(halfFov)) * (innerHeight / 2);
+    this.shownSpread = THREE.MathUtils.damp(this.shownSpread, weapon.spread, 18, dt);
+    const gap = 4 + (Math.tan(THREE.MathUtils.degToRad(this.shownSpread)) / Math.tan(halfFov)) * (innerHeight / 2);
     const [t, b, l, r] = this.arms;
     t.style.top = `${-gap - 8}px`;
     b.style.top = `${gap}px`;
@@ -48,6 +51,7 @@ export class Hud {
       player.stance.toUpperCase(),
       player.sprinting ? 'SPRINT' : player.slow ? 'SLOW' : '',
       player.lean > 0.2 ? 'LEAN R' : player.lean < -0.2 ? 'LEAN L' : '',
+      player.focus > 0.5 ? 'FOCUS' : '',
       player.freeLooking ? 'FREE LOOK' : '',
     ];
     this.el.stance.textContent = tags.filter(Boolean).join('  ');
