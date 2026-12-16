@@ -28,6 +28,10 @@ export class Player {
   stance: Stance = 'standing';
   /** 0..1 aim-down-sights blend. */
   ads = 0;
+  /** Rifle lowered (low ready). Firing or aiming brings it back up. */
+  lowReady = false;
+  /** 0..1 blend toward the low-ready pose. */
+  lowBlend = 0;
   /** 0..1 blend for focus (light zoom, sights stay down). */
   focus = 0;
   /** -1..1 lean blend (negative = left). */
@@ -96,6 +100,12 @@ export class Player {
       input.sprint && this.stance === 'standing' && input.move.y > 0.5 * mag && mag > 0.5 && !input.fire && !input.ads;
     this.sprintBlend = THREE.MathUtils.damp(this.sprintBlend, this.sprinting ? 1 : 0, 10, dt);
 
+    // --- Low ready: toggle; the trigger or ADS snaps the rifle back up. Sprint overrides the pose. ---
+    if (input.pressed('lowReady')) this.lowReady = !this.lowReady;
+    if (input.fire || input.ads) this.lowReady = false;
+    const lowGoal = this.lowReady && !this.sprinting ? 1 : 0;
+    this.lowBlend = THREE.MathUtils.damp(this.lowBlend, lowGoal, lowGoal ? 8 : 16, dt);
+
     // --- ADS ---
     const adsGoal = canAds && input.ads && !this.sprinting ? 1 : 0;
     this.ads = THREE.MathUtils.damp(this.ads, adsGoal, 14, dt);
@@ -126,7 +136,9 @@ export class Player {
     const k = 1 - Math.exp(-ACCEL * dt);
     this.vel.x += (wish.x - this.vel.x) * k;
     this.vel.z += (wish.z - this.vel.z) * k;
-    this.vel.y = this.grounded ? -1 : this.vel.y - GRAVITY * dt;
+    // Grounded: no downward push. Snap-to-ground keeps us on the floor and stairs; pushing into the floor
+    // every frame made the controller occasionally return zero movement (a one-frame "stick").
+    this.vel.y = this.grounded ? 0 : this.vel.y - GRAVITY * dt;
 
     this.controller.computeColliderMovement(this.collider, {
       x: this.vel.x * dt,
@@ -138,8 +150,9 @@ export class Player {
     const p = this.body.translation();
     this.body.setNextKinematicTranslation({ x: p.x + moved.x, y: p.y + moved.y, z: p.z + moved.z });
     this.speed = dt > 0 ? Math.hypot(moved.x, moved.z) / dt : 0;
-    // Walls should stop us, not let velocity build up against them.
-    if (dt > 0) {
+    // Walls should stop us, not let velocity build up against them. Floor contacts must not:
+    // copying a short floor-only frame into velocity would throw away our speed.
+    if (dt > 0 && this.touchingWall()) {
       this.vel.x = moved.x / dt;
       this.vel.z = moved.z / dt;
     }
@@ -187,6 +200,15 @@ export class Player {
     const o = bobOffset(this.bobPhase, g);
     this.bobRoll = o.roll * k;
     return { x: o.x * k, y: o.y * k };
+  }
+
+  /** Did this frame's move hit anything steeper than walkable ground? */
+  private touchingWall(): boolean {
+    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+      const n = this.controller.computedCollision(i)?.normal1;
+      if (n && Math.abs(n.y) < 0.7) return true;
+    }
+    return false;
   }
 
   /** Where the rifle points: camera orientation without free look. */
