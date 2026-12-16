@@ -10,6 +10,10 @@ export interface SpreadInput {
   ads: number;
   /** Accumulated bloom from sustained fire, in degrees. */
   bloom: number;
+  /** Moving slowly on purpose (slow walk / light stick push). */
+  slow?: boolean;
+  /** 0 = normal, 1 = fully focused (the light zoom). */
+  focus?: number;
 }
 
 export const SPREAD = {
@@ -17,6 +21,11 @@ export const SPREAD = {
   crouchingDeg: 0.9,
   /** Extra degrees per m/s of movement. */
   movePerMps: 0.9,
+  /** Deliberate movement costs less accuracy: these scale the movement penalty. */
+  slowMoveMul: 0.35,
+  crouchMoveMul: 0.6,
+  /** Focus multiplies the whole cone by this at focus = 1. */
+  focusMul: 0.75,
   /** ADS multiplies the whole cone by this at ads = 1. */
   adsMul: 0.25,
   maxDeg: 8,
@@ -28,12 +37,15 @@ export const SPREAD = {
 
 /** Half-angle of the shot cone in degrees. */
 export function spreadDegrees(i: SpreadInput): number {
-  const base = i.stance === 'crouching' ? SPREAD.crouchingDeg : SPREAD.standingDeg;
-  const raw = base + i.speed * SPREAD.movePerMps + i.bloom;
-  const ads = Math.min(Math.max(i.ads, 0), 1);
-  const mul = 1 + (SPREAD.adsMul - 1) * ads;
+  const crouched = i.stance === 'crouching';
+  const base = crouched ? SPREAD.crouchingDeg : SPREAD.standingDeg;
+  const moveMul = (crouched ? SPREAD.crouchMoveMul : 1) * (i.slow ? SPREAD.slowMoveMul : 1);
+  const raw = base + i.speed * SPREAD.movePerMps * moveMul + i.bloom;
+  const mul = (1 + (SPREAD.adsMul - 1) * clamp01(i.ads)) * (1 + (SPREAD.focusMul - 1) * clamp01(i.focus ?? 0));
   return Math.min(raw * mul, SPREAD.maxDeg);
 }
+
+const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1);
 
 export function addBloom(bloom: number): number {
   return Math.min(bloom + SPREAD.bloomPerShotDeg, SPREAD.bloomMaxDeg);

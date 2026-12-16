@@ -1,7 +1,7 @@
 // Action-based input. Keyboard/mouse and gamepad both feed the same per-frame actions,
 // so gameplay code never asks "which key?", only "is the player firing?".
 
-export type Action = 'crouch' | 'reload' | 'fireMode' | 'reset' | 'fire' | 'interact' | 'start';
+export type Action = 'crouch' | 'reload' | 'fireMode' | 'reset' | 'fire' | 'interact' | 'start' | 'lowReady';
 
 // Standard Gamepad mapping (DualSense / DualShock / Xbox in Chrome).
 const PAD = {
@@ -13,6 +13,9 @@ const PAD = {
 };
 const STICK_DEADZONE = 0.12;
 const TRIGGER_THRESHOLD = 0.3;
+/** L2 is two-stage: a light pull focuses, a full pull aims down sights. */
+const L2_FOCUS = 0.12;
+const L2_ADS = 0.8;
 /** Full right-stick deflection turns as fast as this many mouse pixels per second. */
 const PAD_LOOK_RATE = 1500;
 
@@ -24,6 +27,8 @@ export class Input {
   lookDy = 0;
   fire = false;
   ads = false;
+  /** Light zoom without raising the sights. */
+  focus = false;
   sprint = false;
   slow = false;
   freeLook = false;
@@ -158,7 +163,9 @@ export class Input {
     this.lookDy = this.mouseDy + curve(rs.y) * PAD_LOOK_RATE * dt;
 
     this.fire = this.lmb || trig(PAD.r2);
-    this.ads = this.rmb || trig(PAD.l2);
+    const l2 = pad?.buttons[PAD.l2]?.value ?? 0;
+    this.ads = this.rmb || l2 > L2_ADS;
+    this.focus = !this.ads && (k('KeyZ') || l2 > L2_FOCUS);
     this.lean = ((k('KeyE') || b(PAD.r1)) ? 1 : 0) - ((k('KeyQ') || b(PAD.l1)) ? 1 : 0);
     this.slow = k('AltLeft') || k('AltRight');
 
@@ -173,6 +180,7 @@ export class Input {
     if (kp('KeyC') || bp(PAD.circle)) this.pressedActions.add('crouch');
     if (kp('KeyR') || bp(PAD.square)) this.pressedActions.add('reload');
     if (kp('KeyB') || bp(PAD.up)) this.pressedActions.add('fireMode');
+    if (kp('KeyX') || bp(PAD.down)) this.pressedActions.add('lowReady');
     if (kp('KeyT') || bp(PAD.touchpad) || bp(PAD.create)) this.pressedActions.add('reset');
     if (kp('KeyF') || bp(PAD.triangle)) this.pressedActions.add('interact');
     if (this.lmbPressed || (trig(PAD.r2) && !this.padPrev[PAD.r2])) this.pressedActions.add('fire');
@@ -182,7 +190,7 @@ export class Input {
 
   private clearActions(): void {
     this.move.x = this.move.y = this.lookDx = this.lookDy = this.lean = 0;
-    this.fire = this.ads = this.sprint = this.slow = this.freeLook = false;
+    this.fire = this.ads = this.focus = this.sprint = this.slow = this.freeLook = false;
     this.padSprint = this.padFreeLook = false;
   }
 

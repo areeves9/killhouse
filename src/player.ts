@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Input } from './input';
+import { GAIT, advancePhase, bobOffset, type Gait } from './headBob';
 import type { Stance } from './ballistics';
 
 const RADIUS = 0.3;
@@ -12,7 +13,7 @@ const ADS_SPEED_MUL = 0.6;
 const ACCEL = 14; // how fast velocity reaches the target speed
 const GRAVITY = 20;
 const LEAN = { dist: 0.38, roll: THREE.MathUtils.degToRad(13), speed: 7 };
-const FOV = { hip: 75, ads: 52, sprintAdd: 6 };
+const FOV = { hip: 75, focus: 63, ads: 52, sprintAdd: 6 };
 const FREE_LOOK = { yaw: THREE.MathUtils.degToRad(110), pitch: THREE.MathUtils.degToRad(65), returnSpeed: 10 };
 const SENS = 0.0022;
 
@@ -27,6 +28,12 @@ export class Player {
   stance: Stance = 'standing';
   /** 0..1 aim-down-sights blend. */
   ads = 0;
+  /** Rifle lowered (low ready). Firing or aiming brings it back up. */
+  lowReady = false;
+  /** 0..1 blend toward the low-ready pose. */
+  lowBlend = 0;
+  /** 0..1 blend for focus (light zoom, sights stay down). */
+  focus = 0;
   /** -1..1 lean blend (negative = left). */
   lean = 0;
   /** Actual horizontal speed after collisions, m/s. */
@@ -43,7 +50,11 @@ export class Player {
 
   private vel = new THREE.Vector3();
   private eye: number = EYE.standing;
-  private bob = 0;
+  /** Head bob: step phase, how strongly it shows (eases with speed), and the gait it's blending toward. */
+  private bobPhase = 0;
+  private bobAmount = 0;
+  private gait: Gait = { ...GAIT.walk };
+  private bobRoll = 0;
 
   constructor(
     private world: RAPIER.World,
@@ -67,7 +78,7 @@ export class Player {
   /** recoil: extra pitch/yaw (radians) layered on top of aim, owned by the weapon. */
   update(dt: number, input: Input, canAds: boolean, recoil: { pitch: number; yaw: number }): void {
     // --- Look: free look turns the head only; aim (and the rifle) stays put ---
-    const sens = SENS * THREE.MathUtils.lerp(1, 0.6, this.ads);
+    const sens = SENS * THREE.MathUtils.lerp(1, 0.6, this.ads) * THREE.MathUtils.lerp(1, 0.85, this.focus);
     if (input.freeLook) {
       this.freeYaw = THREE.MathUtils.clamp(this.freeYaw - input.lookDx * SENS, -FREE_LOOK.yaw, FREE_LOOK.yaw);
       this.freePitch = THREE.MathUtils.clamp(this.freePitch - input.lookDy * SENS, -FREE_LOOK.pitch, FREE_LOOK.pitch);
@@ -89,10 +100,20 @@ export class Player {
       input.sprint && this.stance === 'standing' && input.move.y > 0.5 * mag && mag > 0.5 && !input.fire && !input.ads;
     this.sprintBlend = THREE.MathUtils.damp(this.sprintBlend, this.sprinting ? 1 : 0, 10, dt);
 
+    // --- Low ready: toggle; the trigger or ADS snaps the rifle back up. Sprint overrides the pose. ---
+    if (input.pressed('lowReady')) this.lowReady = !this.lowReady;
+    if (input.fire || input.ads) this.lowReady = false;
+    const lowGoal = this.lowReady && !this.sprinting ? 1 : 0;
+    this.lowBlend = THREE.MathUtils.damp(this.lowBlend, lowGoal, lowGoal ? 8 : 16, dt);
+
     // --- ADS ---
     const adsGoal = canAds && input.ads && !this.sprinting ? 1 : 0;
     this.ads = THREE.MathUtils.damp(this.ads, adsGoal, 14, dt);
-    const fov = THREE.MathUtils.lerp(FOV.hip, FOV.ads, this.ads) + FOV.sprintAdd * this.sprintBlend;
+    // --- Focus: a light zoom from the hip. ADS takes over when both are held. ---
+    const focusGoal = input.focus && !this.sprinting && adsGoal === 0 ? 1 : 0;
+    this.focus = THREE.MathUtils.damp(this.focus, focusGoal, 10, dt);
+    const hipFov = THREE.MathUtils.lerp(FOV.hip, FOV.focus, this.focus);
+    const fov = THREE.MathUtils.lerp(hipFov, FOV.ads, this.ads) + FOV.sprintAdd * this.sprintBlend;
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -115,7 +136,9 @@ export class Player {
     const k = 1 - Math.exp(-ACCEL * dt);
     this.vel.x += (wish.x - this.vel.x) * k;
     this.vel.z += (wish.z - this.vel.z) * k;
-    this.vel.y = this.grounded ? -1 : this.vel.y - GRAVITY * dt;
+    // Grounded: no downward push. Snap-to-ground keeps us on the floor and stairs; pushing into the floor
+    // every frame made the controller occasionally return zero movement (a one-frame "stick").
+    this.vel.y = this.grounded ? 0 : this.vel.y - GRAVITY * dt;
 
     this.controller.computeColliderMovement(this.collider, {
       x: this.vel.x * dt,
@@ -127,35 +150,70 @@ export class Player {
     const p = this.body.translation();
     this.body.setNextKinematicTranslation({ x: p.x + moved.x, y: p.y + moved.y, z: p.z + moved.z });
     this.speed = dt > 0 ? Math.hypot(moved.x, moved.z) / dt : 0;
-    // Walls should stop us, not let velocity build up against them.
-    if (dt > 0) {
+    // Walls should stop us, not let velocity build up against them. Floor contacts must not:
+    // copying a short floor-only frame into velocity would throw away our speed.
+    if (dt > 0 && this.touchingWall()) {
       this.vel.x = moved.x / dt;
       this.vel.z = moved.z / dt;
     }
 
     // --- Camera rig ---
     const feet = new THREE.Vector3(p.x + moved.x, p.y + moved.y, p.z + moved.z);
-    this.bob += this.speed * dt * 2.2;
-    const bobY = Math.sin(this.bob * 2) * 0.012 * Math.min(this.speed / SPEED.run, 1) * (1 - this.ads);
-    const head = feet.clone().add(new THREE.Vector3(0, this.eye + bobY, 0));
+    const bob = this.updateBob(dt);
+    const head = feet.clone().add(new THREE.Vector3(0, this.eye + bob.y, 0));
 
     this.updateLean(dt, input, head);
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    head.addScaledVector(right, this.lean * LEAN.dist);
+    head.addScaledVector(right, this.lean * LEAN.dist + bob.x);
     head.y -= Math.abs(this.lean) * 0.06;
 
     this.camera.position.copy(head);
     this.camera.rotation.set(
       this.pitch + this.freePitch + recoil.pitch,
       this.yaw + this.freeYaw + recoil.yaw,
-      -this.lean * LEAN.roll,
+      -this.lean * LEAN.roll + this.bobRoll,
       'YXZ',
     );
   }
 
+  /** Step-driven head bob. Returns the positional offset; stores roll in bobRoll. */
+  private updateBob(dt: number): { x: number; y: number } {
+    const crouched = this.stance === 'crouching';
+    const [target, refSpeed] = this.sprinting
+      ? [GAIT.sprint, SPEED.sprint]
+      : crouched
+        ? [GAIT.crouch, SPEED.crouch]
+        : this.slow
+          ? [GAIT.slow, SPEED.slow]
+          : [GAIT.walk, SPEED.run];
+    // Blend gait parameters so switching (walk -> sprint, stand -> crouch) never pops.
+    const g = this.gait;
+    g.stride = THREE.MathUtils.damp(g.stride, target.stride, 6, dt);
+    g.v = THREE.MathUtils.damp(g.v, target.v, 6, dt);
+    g.h = THREE.MathUtils.damp(g.h, target.h, 6, dt);
+    g.roll = THREE.MathUtils.damp(g.roll, target.roll, 6, dt);
+
+    if (this.grounded) this.bobPhase = advancePhase(this.bobPhase, this.speed * dt, g.stride);
+    this.bobAmount = THREE.MathUtils.damp(this.bobAmount, Math.min(this.speed / refSpeed, 1), 8, dt);
+    // Steady the head when aiming; a little when focusing.
+    const k = this.bobAmount * (1 - 0.85 * this.ads) * (1 - 0.4 * this.focus);
+    const o = bobOffset(this.bobPhase, g);
+    this.bobRoll = o.roll * k;
+    return { x: o.x * k, y: o.y * k };
+  }
+
+  /** Did this frame's move hit anything steeper than walkable ground? */
+  private touchingWall(): boolean {
+    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+      const n = this.controller.computedCollision(i)?.normal1;
+      if (n && Math.abs(n.y) < 0.7) return true;
+    }
+    return false;
+  }
+
   /** Where the rifle points: camera orientation without free look. */
   aimQuaternion(recoil: { pitch: number; yaw: number }): THREE.Quaternion {
-    const e = new THREE.Euler(this.pitch + recoil.pitch, this.yaw + recoil.yaw, -this.lean * LEAN.roll, 'YXZ');
+    const e = new THREE.Euler(this.pitch + recoil.pitch, this.yaw + recoil.yaw, -this.lean * LEAN.roll + this.bobRoll, 'YXZ');
     return new THREE.Quaternion().setFromEuler(e);
   }
 

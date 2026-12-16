@@ -103,4 +103,4 @@ renderer.setAnimationLoop((time) => {
 });
 
 // Handy for poking at things from the browser console.
-Object.assign(window, { game: { scene, world, player, weapon, level, renderer } });
+Object.assign(window, { game: { scene, world, player, weapon, level, renderer, input } });

@@ -11,6 +11,14 @@ describe('spreadDegrees', () => {
     expect(spreadDegrees({ ...still, speed: 3 })).toBeGreaterThan(base);
   });
 
+  it('penalizes deliberate movement less, and focus tightens the cone', () => {
+    const walk = { ...still, speed: 1.2 };
+    const penalty = (i: Parameters<typeof spreadDegrees>[0]) => spreadDegrees(i) - spreadDegrees({ ...i, speed: 0 });
+    expect(penalty({ ...walk, slow: true })).toBeCloseTo(penalty(walk) * SPREAD.slowMoveMul);
+    expect(penalty({ ...walk, stance: 'crouching' })).toBeCloseTo(penalty(walk) * SPREAD.crouchMoveMul);
+    expect(spreadDegrees({ ...still, focus: 1 })).toBeCloseTo(spreadDegrees(still) * SPREAD.focusMul);
+  });
+
   it('never exceeds the max cone', () => {
     expect(spreadDegrees({ ...still, speed: 100, bloom: 100 })).toBe(SPREAD.maxDeg);
   });
