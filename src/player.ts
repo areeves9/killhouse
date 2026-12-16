@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Input } from './input';
+import { GAIT, advancePhase, bobOffset, type Gait } from './headBob';
 import type { Stance } from './ballistics';
 
 const RADIUS = 0.3;
@@ -45,7 +46,11 @@ export class Player {
 
   private vel = new THREE.Vector3();
   private eye: number = EYE.standing;
-  private bob = 0;
+  /** Head bob: step phase, how strongly it shows (eases with speed), and the gait it's blending toward. */
+  private bobPhase = 0;
+  private bobAmount = 0;
+  private gait: Gait = { ...GAIT.walk };
+  private bobRoll = 0;
 
   constructor(
     private world: RAPIER.World,
@@ -141,27 +146,52 @@ export class Player {
 
     // --- Camera rig ---
     const feet = new THREE.Vector3(p.x + moved.x, p.y + moved.y, p.z + moved.z);
-    this.bob += this.speed * dt * 2.2;
-    const bobY = Math.sin(this.bob * 2) * 0.012 * Math.min(this.speed / SPEED.run, 1) * (1 - this.ads);
-    const head = feet.clone().add(new THREE.Vector3(0, this.eye + bobY, 0));
+    const bob = this.updateBob(dt);
+    const head = feet.clone().add(new THREE.Vector3(0, this.eye + bob.y, 0));
 
     this.updateLean(dt, input, head);
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    head.addScaledVector(right, this.lean * LEAN.dist);
+    head.addScaledVector(right, this.lean * LEAN.dist + bob.x);
     head.y -= Math.abs(this.lean) * 0.06;
 
     this.camera.position.copy(head);
     this.camera.rotation.set(
       this.pitch + this.freePitch + recoil.pitch,
       this.yaw + this.freeYaw + recoil.yaw,
-      -this.lean * LEAN.roll,
+      -this.lean * LEAN.roll + this.bobRoll,
       'YXZ',
     );
   }
 
+  /** Step-driven head bob. Returns the positional offset; stores roll in bobRoll. */
+  private updateBob(dt: number): { x: number; y: number } {
+    const crouched = this.stance === 'crouching';
+    const [target, refSpeed] = this.sprinting
+      ? [GAIT.sprint, SPEED.sprint]
+      : crouched
+        ? [GAIT.crouch, SPEED.crouch]
+        : this.slow
+          ? [GAIT.slow, SPEED.slow]
+          : [GAIT.walk, SPEED.run];
+    // Blend gait parameters so switching (walk -> sprint, stand -> crouch) never pops.
+    const g = this.gait;
+    g.stride = THREE.MathUtils.damp(g.stride, target.stride, 6, dt);
+    g.v = THREE.MathUtils.damp(g.v, target.v, 6, dt);
+    g.h = THREE.MathUtils.damp(g.h, target.h, 6, dt);
+    g.roll = THREE.MathUtils.damp(g.roll, target.roll, 6, dt);
+
+    if (this.grounded) this.bobPhase = advancePhase(this.bobPhase, this.speed * dt, g.stride);
+    this.bobAmount = THREE.MathUtils.damp(this.bobAmount, Math.min(this.speed / refSpeed, 1), 8, dt);
+    // Steady the head when aiming; a little when focusing.
+    const k = this.bobAmount * (1 - 0.85 * this.ads) * (1 - 0.4 * this.focus);
+    const o = bobOffset(this.bobPhase, g);
+    this.bobRoll = o.roll * k;
+    return { x: o.x * k, y: o.y * k };
+  }
+
   /** Where the rifle points: camera orientation without free look. */
   aimQuaternion(recoil: { pitch: number; yaw: number }): THREE.Quaternion {
-    const e = new THREE.Euler(this.pitch + recoil.pitch, this.yaw + recoil.yaw, -this.lean * LEAN.roll, 'YXZ');
+    const e = new THREE.Euler(this.pitch + recoil.pitch, this.yaw + recoil.yaw, -this.lean * LEAN.roll + this.bobRoll, 'YXZ');
     return new THREE.Quaternion().setFromEuler(e);
   }
 
