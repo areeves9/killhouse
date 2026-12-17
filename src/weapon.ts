@@ -7,7 +7,7 @@ import type { Level } from './level';
 import type { Sfx } from './audio';
 import { WeaponState } from './weaponState';
 import { addBloom, recoverBloom, sampleCone, spreadDegrees } from './ballistics';
-import { addOutline, toon } from './surfaces';
+import { LEFT_RELOAD, MUZZLE, buildViewmodel, type Viewmodel } from './viewmodel';
 
 const RECOIL = {
   kickPitch: 0.0095, // radians per shot
@@ -15,8 +15,10 @@ const RECOIL = {
   recoverDelay: 0.12, // seconds after the last shot before aim drifts back
   recoverRate: 7,
 };
-const HIP = new THREE.Vector3(0.13, -0.13, -0.52);
-const ADS = new THREE.Vector3(0, 0, -0.44);
+const HIP = new THREE.Vector3(0.12, -0.112, -0.5);
+/** At the hip the muzzle turns slightly inward, so you see the rifle's side and the support hand. */
+const HIP_YAW = 0.16;
+const ADS = new THREE.Vector3(0, 0, -0.52);
 /** Low-ready pose: radians of muzzle-down pitch, inward yaw, cant; plus a small drop in metres. */
 const LOW_READY = { pitch: 0.4, yaw: 0.12, roll: 0.1, drop: 0 };
 /** Pistol grip in gun space (after the 0.85 scale): the pivot for low ready, so the rifle tips at the hand. */
@@ -33,7 +35,7 @@ export interface ShotStats {
 export class Weapon {
   readonly state = new WeaponState();
   readonly vmScene = new THREE.Scene();
-  readonly vmCamera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 10);
+  readonly vmCamera = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.01, 10);
   readonly recoil = { pitch: 0, yaw: 0 };
   readonly stats: ShotStats = { fired: 0, hostileHits: 0, friendlyHits: 0 };
   bloom = 0;
@@ -41,7 +43,9 @@ export class Weapon {
   /** Seconds since a target was hit, for the hitmarker. */
   sinceHit = 99;
 
-  private gun = new THREE.Group();
+  private gun!: THREE.Group;
+  private vm!: Viewmodel;
+  private reloadStart = 0;
   private flash: THREE.Mesh;
   private flashLight = new THREE.PointLight(0xffc070, 0, 8, 2);
   private sinceShot = 99;
@@ -65,7 +69,10 @@ export class Weapon {
   update(dt: number, now: number, input: Input): void {
     const s = this.state;
     s.update(now);
-    if (input.pressed('reload') && s.reload(now)) this.sfx.reload(s.spec.reloadTime);
+    if (input.pressed('reload') && s.reload(now)) {
+      this.sfx.reload(s.spec.reloadTime);
+      this.reloadStart = now;
+    }
     if (input.pressed('fireMode')) {
       s.toggleMode();
       this.sfx.click(1600, 0.15);
@@ -99,6 +106,7 @@ export class Weapon {
     }
 
     this.animateViewmodel(dt, input);
+    this.animateReload(now);
     this.fx.update(dt);
   }
 
@@ -186,10 +194,11 @@ export class Weapon {
     pos.y += this.sway.y + bobY - p.weightDip * 0.5 * (1 - p.ads * 0.7); // the rifle sags with the body's weight
     pos.z += this.kick * 0.035;
 
-    // Reload: dip and tilt the rifle.
+    // Reload: cant the rifle to show the magwell, so the left hand's magazine change is visible.
     const reloadDip = this.state.reloading ? 1 : 0;
     this.reloadBlend = THREE.MathUtils.damp(this.reloadBlend, reloadDip, 10, dt);
-    pos.y -= this.reloadBlend * 0.12;
+    pos.y -= this.reloadBlend * 0.03;
+    pos.x -= this.reloadBlend * 0.04;
 
     // Sprint: carry the rifle low and canted across the body.
     const sb = p.sprintBlend;
@@ -207,9 +216,9 @@ export class Weapon {
 
     g.position.copy(pos);
     g.rotation.set(
-      this.kick * 0.06 - this.reloadBlend * 0.5 - sb * 0.45 - lb * LOW_READY.pitch,
-      this.sway.x * 2 + sb * 0.8 + lb * LOW_READY.yaw,
-      -p.lean * 0.12 + bobRoll + this.reloadBlend * 0.6 + sb * 0.3 + lb * LOW_READY.roll,
+      this.kick * 0.06 + this.reloadBlend * 0.12 - sb * 0.45 - lb * LOW_READY.pitch,
+      this.sway.x * 2 + (1 - p.ads) * HIP_YAW + sb * 0.8 + lb * LOW_READY.yaw,
+      -p.lean * 0.12 + bobRoll + this.reloadBlend * 0.55 + sb * 0.3 + lb * LOW_READY.roll,
     );
 
     // Free look: counter-rotate so the rifle keeps pointing at the aim point while the head turns.
@@ -221,25 +230,8 @@ export class Weapon {
 
   private buildViewmodel(): void {
     // Origin of the gun group is the sight line, so ADS just centers it on the camera axis.
-    const dark = toon(0x2b2d2f);
-    const mid = toon(0x4a4d50);
-    const part = (w: number, h: number, d: number, x: number, y: number, z: number, m = dark) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      mesh.position.set(x, y, z);
-      addOutline(mesh, w, h, d, 0.0025); // thin ink rim to match the world
-      this.gun.add(mesh);
-      return mesh;
-    };
-    part(0.05, 0.07, 0.34, 0, -0.06, 0.02); // receiver
-    part(0.045, 0.05, 0.2, 0, -0.055, -0.24, mid); // handguard
-    part(0.018, 0.018, 0.16, 0, -0.05, -0.42); // barrel
-    part(0.035, 0.12, 0.06, 0, -0.14, -0.06, mid).rotation.x = 0.25; // magazine
-    part(0.03, 0.09, 0.04, 0, -0.12, 0.1).rotation.x = -0.3; // grip
-    part(0.04, 0.08, 0.18, 0, -0.07, 0.26, mid); // stock
-    // Iron sights: rear aperture (two ears) and front post, aligned on y = 0.
-    part(0.012, 0.03, 0.015, -0.014, -0.012, 0.1);
-    part(0.012, 0.03, 0.015, 0.014, -0.012, 0.1);
-    part(0.004, 0.028, 0.006, 0, -0.012, -0.3);
+    this.vm = buildViewmodel();
+    this.gun = this.vm.gun;
     this.gun.scale.setScalar(0.85);
     this.rig.add(this.gun);
     this.vmScene.add(this.rig);
@@ -263,10 +255,27 @@ export class Weapon {
     const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.12), mat);
     const cross = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.16), mat);
     flash.add(cross);
-    flash.position.set(0, -0.05, -0.52);
+    flash.position.copy(MUZZLE).z -= 0.012;
     flash.visible = false;
     this.gun.add(flash);
     return flash;
+  }
+
+  /**
+   * Reload choreography, as fractions of the reload time: the left hand leaves the handguard, pulls
+   * the magazine down out of the well, brings it back up, then returns to the handguard.
+   */
+  private animateReload(now: number): void {
+    const s = this.state;
+    const p = s.reloading ? (now - this.reloadStart) / s.spec.reloadTime : 1;
+    const ease = (a: number, b: number) => THREE.MathUtils.smootherstep(p, a, b);
+    const reach = ease(0, 0.2) - ease(0.75, 0.95);
+    const drop = (ease(0.25, 0.4) - ease(0.5, 0.7)) * 0.16;
+    const hand = this.vm.leftHand;
+    hand.position.copy(LEFT_RELOAD.offset).multiplyScalar(reach);
+    hand.position.y -= drop;
+    hand.rotation.set(LEFT_RELOAD.turn.x * reach, LEFT_RELOAD.turn.y * reach, LEFT_RELOAD.turn.z * reach);
+    this.vm.magazine.position.set(0, -drop, drop * 0.3);
   }
 
   resize(): void {
