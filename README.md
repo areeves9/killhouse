@@ -41,3 +41,7 @@ npm run build      # typecheck + production bundle
 9. `src/run.ts`: timed-run state machine (start pad → pop-up zones → exit), scoring and best time (pure, tested).
 
 Dev: `?preview` in the URL hides the start overlay (for screenshots).
+
+## Devlog
+How the game and its stack evolve, with same-angle screenshots per milestone: [docs/devlog](docs/devlog/README.md).
+Capture a milestone with `npm run snapshot -- <tag>` while the dev server runs.
