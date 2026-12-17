@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { Player } from './player';
 import type { Weapon } from './weapon';
-import type { Door, Level } from './level';
+import type { Door, Level, Target } from './level';
 import type { Input } from './input';
+import { PENALTY, type RunScore, type RunTracker } from './run';
 
 const $ = (id: string) => document.getElementById(id)!;
+/** Seconds as m:ss.cc */
+const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 
 export class Hud {
   private cross = $('crosshair');
@@ -18,12 +21,55 @@ export class Hud {
     stats: $('stats'),
     reloading: $('reloading'),
     prompt: $('prompt'),
+    timer: $('timer'),
+    runmsg: $('runmsg'),
+    results: $('results'),
   };
   private frames = 0;
   private fpsTime = 0;
   private fps = 0;
   /** Spread as drawn: eased toward the real value so the pips glide instead of jumping. */
   private shownSpread = 0;
+
+  /** Run timer, status line, and the results card. */
+  updateRun(
+    run: RunTracker,
+    state: { result: RunScore | null; newBest: boolean; best: number | null },
+    course: Target[],
+    input: Input,
+  ): void {
+    const best = state.best === null ? '' : `best ${fmt(state.best)}`;
+    const hostiles = course.filter((t) => !t.friendly);
+    const resetKey = input.usingPad ? 'Touchpad' : 'T';
+    this.el.timer.style.display = run.phase === 'idle' ? 'none' : 'block';
+    this.el.timer.textContent = fmt(run.time);
+    this.el.runmsg.textContent =
+      run.phase === 'ready'
+        ? `Leave the start pad to begin   ${best}`
+        : run.phase === 'running'
+          ? `hostiles ${hostiles.filter((t) => t.hit).length}/${hostiles.length}   ${best}`
+          : run.phase === 'idle'
+            ? 'Free practice — step on the START pad for a timed run'
+            : '';
+
+    const r = state.result;
+    this.el.results.style.display = run.phase === 'finished' && r ? 'block' : 'none';
+    if (r && run.phase === 'finished' && this.shownResult !== r) {
+      this.shownResult = r;
+      const row = (label: string, n: number, each: number) =>
+        `<tr><td>${label}</td><td>${n} × ${each}s</td><td>+${(n * each).toFixed(2)}</td></tr>`;
+      this.el.results.innerHTML =
+        `<h2>RUN COMPLETE</h2><table>` +
+        `<tr><td>Time</td><td></td><td>${fmt(r.time)}</td></tr>` +
+        row('Missed hostiles', r.missedHostiles, PENALTY.missedHostile) +
+        row('Friendly hits', r.friendliesHit, PENALTY.friendlyHit) +
+        row('Wasted shots', r.wastedShots, PENALTY.wastedShot) +
+        `<tr class="total"><td>Total</td><td></td><td>${fmt(r.total)}</td></tr></table>` +
+        `<p class="${state.newBest ? 'best' : ''}">${state.newBest ? 'NEW BEST' : best}</p>` +
+        `<p class="hint">Walk back to the START pad to run again · ${resetKey} for free practice</p>`;
+    }
+  }
+  private shownResult: RunScore | null = null;
 
   update(dt: number, player: Player, weapon: Weapon, level: Level, input: Input, door?: Door): void {
     // Crosshair gap = where the spread cone meets the screen.

@@ -123,6 +123,7 @@ export class Weapon {
       const normal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
       if (target && !target.down) {
         target.down = true;
+        target.hit = true;
         target.collider.setEnabled(false);
         if (target.friendly) this.stats.friendlyHits++;
         else this.stats.hostileHits++;
@@ -171,15 +172,18 @@ export class Weapon {
     swayTarget.clampLength(0, 0.03);
     this.sway.lerp(swayTarget, 1 - Math.exp(-10 * dt));
 
-    const t = performance.now() / 1000;
-    const moving = Math.min(p.speed / 3.4, 1.6) * (1 - p.ads * 0.9);
-    const bobRate = 7 + p.sprintBlend * 3;
-    const bobX = Math.sin(t * bobRate) * 0.008 * moving;
-    const bobY = Math.abs(Math.cos(t * bobRate)) * 0.01 * moving;
+    // Bob in step with the feet (same phase as the head bob): lowest at each footfall, swinging side to side
+    // once per stride. Bigger when sprinting, nearly still when aiming.
+    const step = p.stepBob;
+    const a = step.amount * (1 - p.ads * 0.9) * (1 + p.sprintBlend * 0.8);
+    const s = Math.sin(step.phase);
+    const bobX = s * 0.008 * a;
+    const bobY = (Math.abs(s) - 2 / Math.PI) * 0.012 * a;
+    const bobRoll = s * 0.025 * a;
 
     const pos = new THREE.Vector3().lerpVectors(HIP, ADS, p.ads);
     pos.x += this.sway.x + bobX;
-    pos.y += this.sway.y - bobY;
+    pos.y += this.sway.y + bobY - p.weightDip * 0.5 * (1 - p.ads * 0.7); // the rifle sags with the body's weight
     pos.z += this.kick * 0.035;
 
     // Reload: dip and tilt the rifle.
@@ -205,7 +209,7 @@ export class Weapon {
     g.rotation.set(
       this.kick * 0.06 - this.reloadBlend * 0.5 - sb * 0.45 - lb * LOW_READY.pitch,
       this.sway.x * 2 + sb * 0.8 + lb * LOW_READY.yaw,
-      -p.lean * 0.12 + this.reloadBlend * 0.6 + sb * 0.3 + lb * LOW_READY.roll,
+      -p.lean * 0.12 + bobRoll + this.reloadBlend * 0.6 + sb * 0.3 + lb * LOW_READY.roll,
     );
 
     // Free look: counter-rotate so the rifle keeps pointing at the aim point while the head turns.

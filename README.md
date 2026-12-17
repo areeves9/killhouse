@@ -25,7 +25,8 @@ npm run build      # typecheck + production bundle
 | Fire mode (auto → semi → 3-burst) | B | D-pad ↑ |
 | Free look | V or middle mouse (hold) | R3 (toggle) |
 | Open/close door | F | △ |
-| Reset range | T | Touchpad |
+| Timed run | Step on START, clear the course, finish on EXIT | |
+| Reset / free practice | T | Touchpad |
 | Start / pause | Click / Esc | ✕ or Options / Options |
 
 ## Reading order (how it works)
@@ -35,6 +36,8 @@ npm run build      # typecheck + production bundle
 4. `src/weapon.ts`: hitscan raycast, recoil, viewmodel (rendered in a second pass so it never clips walls), tracers/decals/sparks.
 5. `src/ballistics.ts`, `src/weaponState.ts`: pure game-feel rules (spread cone, bloom, fire rate, reload). Tuning knobs live at the top of each file.
 6. `src/level.ts`: gray-box level built from boxes; each box gets a matching physics collider.
-7. `src/audio.ts`: synthesized gunshot/click sounds via WebAudio (no asset files yet).
+7. `src/audio.ts`: synthesized gunshot, click and footstep sounds via WebAudio (no asset files yet).
+8. `src/headBob.ts`: step-phase head bob, footfall detection, and the weight-dip spring (pure, tested).
+9. `src/run.ts`: timed-run state machine (start pad → pop-up zones → exit), scoring and best time (pure, tested).
 
 Dev: `?preview` in the URL hides the start overlay (for screenshots).

@@ -40,3 +40,20 @@ export function bobOffset(phase: number, g: Gait): { x: number; y: number; roll:
     roll: -g.roll * s,
   };
 }
+
+/** Footfalls (phase = kπ) crossed while the phase went from `from` to `to`. */
+export function footfallsBetween(from: number, to: number): number {
+  return Math.floor(to / Math.PI) - Math.floor(from / Math.PI);
+}
+
+/** Position and velocity of a damped spring that rests at 0. */
+export interface Spring {
+  x: number;
+  v: number;
+}
+
+/** Advance a damped spring (semi-implicit Euler: stable at game frame rates). */
+export function stepSpring(s: Spring, dt: number, stiffness: number, damping: number): void {
+  s.v += (-stiffness * s.x - damping * s.v) * dt;
+  s.x += s.v * dt;
+}

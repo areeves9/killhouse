@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Input } from './input';
-import { GAIT, advancePhase, bobOffset, type Gait } from './headBob';
+import { GAIT, advancePhase, bobOffset, footfallsBetween, stepSpring, type Gait, type Spring } from './headBob';
 import type { Stance } from './ballistics';
 
 const RADIUS = 0.3;
@@ -16,6 +16,10 @@ const LEAN = { dist: 0.38, roll: THREE.MathUtils.degToRad(13), speed: 7 };
 const FOV = { hip: 75, focus: 63, ads: 52, sprintAdd: 6 };
 const FREE_LOOK = { yaw: THREE.MathUtils.degToRad(110), pitch: THREE.MathUtils.degToRad(65), returnSpeed: 10 };
 const SENS = 0.0022;
+/** Weight dip: a spring the camera sags on. Stopping and landing kick it; it settles back. */
+const DIP = { stiffness: 140, damping: 18, stop: 0.06, land: 0.2, minLand: 2.5, max: 0.09 };
+/** Footstep loudness per gait (0..1). */
+const STEP_LOUDNESS = { sprint: 1, walk: 0.6, crouch: 0.3, slow: 0.22 };
 
 export class Player {
   readonly camera: THREE.PerspectiveCamera;
@@ -55,6 +59,14 @@ export class Player {
   private bobAmount = 0;
   private gait: Gait = { ...GAIT.walk };
   private bobRoll = 0;
+  private dip: Spring = { x: 0, v: 0 };
+  private wasGrounded = true;
+  private lastHSpeed = 0;
+  private steps = 0;
+  /** Called on each footfall with loudness 0..1 and which foot (-1 left, 1 right). */
+  onStep?: (loudness: number, side: number) => void;
+  /** Called on landing with impact speed, m/s. */
+  onLand?: (impact: number) => void;
 
   constructor(
     private world: RAPIER.World,
@@ -139,6 +151,7 @@ export class Player {
     // Grounded: no downward push. Snap-to-ground keeps us on the floor and stairs; pushing into the floor
     // every frame made the controller occasionally return zero movement (a one-frame "stick").
     this.vel.y = this.grounded ? 0 : this.vel.y - GRAVITY * dt;
+    const fallSpeed = -this.vel.y;
 
     this.controller.computeColliderMovement(this.collider, {
       x: this.vel.x * dt,
@@ -156,11 +169,12 @@ export class Player {
       this.vel.x = moved.x / dt;
       this.vel.z = moved.z / dt;
     }
+    this.updateWeight(dt, fallSpeed);
 
     // --- Camera rig ---
     const feet = new THREE.Vector3(p.x + moved.x, p.y + moved.y, p.z + moved.z);
     const bob = this.updateBob(dt);
-    const head = feet.clone().add(new THREE.Vector3(0, this.eye + bob.y, 0));
+    const head = feet.clone().add(new THREE.Vector3(0, this.eye + bob.y - this.dip.x, 0));
 
     this.updateLean(dt, input, head);
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -169,7 +183,7 @@ export class Player {
 
     this.camera.position.copy(head);
     this.camera.rotation.set(
-      this.pitch + this.freePitch + recoil.pitch,
+      this.pitch + this.freePitch + recoil.pitch - this.dip.x * 0.35, // the head nods into a landing
       this.yaw + this.freeYaw + recoil.yaw,
       -this.lean * LEAN.roll + this.bobRoll,
       'YXZ',
@@ -193,13 +207,47 @@ export class Player {
     g.h = THREE.MathUtils.damp(g.h, target.h, 6, dt);
     g.roll = THREE.MathUtils.damp(g.roll, target.roll, 6, dt);
 
-    if (this.grounded) this.bobPhase = advancePhase(this.bobPhase, this.speed * dt, g.stride);
+    if (this.grounded) {
+      const before = this.bobPhase;
+      this.bobPhase = advancePhase(this.bobPhase, this.speed * dt, g.stride);
+      if (footfallsBetween(before, this.bobPhase) > 0 && this.speed > 0.3) {
+        const loud = this.sprinting ? STEP_LOUDNESS.sprint : crouched ? STEP_LOUDNESS.crouch : this.slow ? STEP_LOUDNESS.slow : STEP_LOUDNESS.walk;
+        this.onStep?.(loud * Math.min(this.speed / refSpeed, 1), ++this.steps % 2 ? 1 : -1);
+      }
+    }
     this.bobAmount = THREE.MathUtils.damp(this.bobAmount, Math.min(this.speed / refSpeed, 1), 8, dt);
     // Steady the head when aiming; a little when focusing.
     const k = this.bobAmount * (1 - 0.85 * this.ads) * (1 - 0.4 * this.focus);
     const o = bobOffset(this.bobPhase, g);
     this.bobRoll = o.roll * k;
     return { x: o.x * k, y: o.y * k };
+  }
+
+  /** Weight: losing speed or landing sags the camera on a spring, so the body feels like it has mass. */
+  private updateWeight(dt: number, fallSpeed: number): void {
+    const hSpeed = Math.hypot(this.vel.x, this.vel.z);
+    if (this.grounded) {
+      if (!this.wasGrounded && fallSpeed > DIP.minLand) {
+        this.dip.v += fallSpeed * DIP.land;
+        this.onLand?.(fallSpeed);
+      }
+      // Speed shed this frame (stopping, slowing, a wall): a small forward-and-down sag.
+      this.dip.v += Math.max(0, this.lastHSpeed - hSpeed) * DIP.stop;
+    }
+    this.wasGrounded = this.grounded;
+    this.lastHSpeed = hSpeed;
+    stepSpring(this.dip, dt, DIP.stiffness, DIP.damping);
+    this.dip.x = THREE.MathUtils.clamp(this.dip.x, -DIP.max * 0.3, DIP.max);
+  }
+
+  /** Step phase and strength, so the rifle can bob in time with the head. */
+  get stepBob(): { phase: number; amount: number } {
+    return { phase: this.bobPhase, amount: this.bobAmount };
+  }
+
+  /** Current weight dip, metres (positive = sagging). */
+  get weightDip(): number {
+    return this.dip.x;
   }
 
   /** Did this frame's move hit anything steeper than walkable ground? */

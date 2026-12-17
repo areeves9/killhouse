@@ -27,3 +27,13 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #111; font
 .panel th { padding: 3px 12px; text-align: left; font-weight: 400; opacity: .55; font-size: 12px; }
 .panel td { padding: 3px 12px; text-align: left; }
 .panel td:first-child { color: #fc6; text-align: right; }
+#timer { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); font-size: 30px; font-weight: 700; letter-spacing: 2px; text-shadow: 0 2px 4px #000; display: none; }
+#runmsg { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); font-size: 13px; letter-spacing: 2px; opacity: .85; text-shadow: 0 1px 3px #000; white-space: pre; }
+#results { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 30px; background: rgba(10,12,14,.82); display: none; text-align: center; }
+#results h2 { font-size: 22px; letter-spacing: 6px; margin-bottom: 14px; }
+#results table { border-collapse: collapse; margin: 0 auto 12px; font-size: 15px; }
+#results td { padding: 3px 12px; text-align: right; }
+#results td:first-child { text-align: left; opacity: .8; }
+#results tr.total td { border-top: 1px solid #555; padding-top: 8px; font-weight: 700; font-size: 18px; }
+#results .best { color: #fc6; font-weight: 700; letter-spacing: 4px; }
+#results .hint { margin-top: 8px; font-size: 12px; opacity: .6; }
