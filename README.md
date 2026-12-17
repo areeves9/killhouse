@@ -39,6 +39,7 @@ npm run build      # typecheck + production bundle
 7. `src/audio.ts`: synthesized gunshot, click and footstep sounds via WebAudio (no asset files yet).
 8. `src/headBob.ts`: step-phase head bob, footfall detection, and the weight-dip spring (pure, tested).
 9. `src/run.ts`: timed-run state machine (start pad → pop-up zones → exit), scoring and best time (pure, tested).
+10. `src/viewmodel.ts`: the rifle and gloved hands, modelled in code from extruded profiles and capsules, then baked into a few merged meshes.
 
 Dev: `?preview` in the URL hides the start overlay (for screenshots).
 

@@ -8,6 +8,7 @@ One row per era. Add a row whenever a library, tool, asset source, or the art di
 | v0.2 toon hybrid | 2026-12-13 | Toon materials with textures and a 3-band light ramp, inverted-hull ink outlines | same | same | Hybrid: toon lighting over textures with ink outlines | Textures drawn on `<canvas>` at load (no image files) | same | A distinct non-realistic look that is cheap to render and needs no art assets yet |
 | v0.3 focus / low ready | 2026-12-15 | same | same | same | same | same | same | Mechanics only |
 | v0.4 timed run | 2026-12-16 | same, plus canvas-drawn floor signs | same | same | same | same | + footsteps, landing, beeps | Gameplay loop (scored run); feel polish |
+| v0.5 viewmodel | 2026-12-16 | same; viewmodel baked to merged meshes, normal-pushed outline shader | same | same | same, first detailed hero asset | Rifle and hands modelled in code (extruded profiles, capsules) | same | The always-on-screen gun set the impression of the whole game |
 
 ## Planned direction
 
