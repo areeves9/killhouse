@@ -83,4 +83,69 @@ export class Sfx {
   hit(): void {
     this.click(3200, 0.12);
   }
+
+  /** Boot on concrete: a short low-passed scuff plus a soft heel thump, panned a touch toward the foot. */
+  footstep(loudness: number, side: number): void {
+    const { ctx, noise, master } = this;
+    if (!ctx || !noise || !master || loudness <= 0) return;
+    const t = ctx.currentTime;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = side * 0.18;
+    pan.connect(master);
+
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 500 + loudness * 500 + Math.random() * 200;
+    bp.Q.value = 0.9;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.32 * loudness, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    src.connect(bp).connect(g).connect(pan);
+    src.start(t, Math.random() * 0.3);
+    src.stop(t + 0.1);
+
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(95 + Math.random() * 15, t);
+    osc.frequency.exponentialRampToValueAtTime(50, t + 0.06);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.25 * loudness, t);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    osc.connect(og).connect(pan);
+    osc.start(t);
+    osc.stop(t + 0.08);
+  }
+
+  /** Both feet hitting the floor at once: a heavier, longer step. */
+  land(impact: number): void {
+    const k = Math.min(impact / 7, 1);
+    this.footstep(0.6 + 0.6 * k, -1);
+    this.footstep(0.5 + 0.6 * k, 1);
+  }
+
+  /** Short tone for run start/finish. */
+  beep(freq: number, duration = 0.12, delay = 0, vol = 0.18): void {
+    const { ctx, master } = this;
+    if (!ctx || !master) return;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(vol, t + duration * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(g).connect(master);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  }
+
+  /** Pneumatic clack of a target swinging up. */
+  popUp(): void {
+    this.click(320, 0.25);
+    this.click(180, 0.2, 0.03);
+  }
 }
