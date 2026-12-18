@@ -5,6 +5,7 @@ import { Sfx } from './audio';
 import { buildLevel, type Door } from './level';
 import { Player } from './player';
 import { Weapon } from './weapon';
+import { LOOK_KEY, look } from './look';
 import { Hud } from './hud';
 import { RunTracker, loadBest, saveIfBest, scoreRun, type RunScore } from './run';
 
@@ -23,7 +24,10 @@ document.getElementById('app')!.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fb4c4);
 scene.fog = new THREE.Fog(0x9fb4c4, 40, 120);
-scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x5a5348, 1.2));
+const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x5a5348, 1.2);
+scene.add(hemi);
+look.init(renderer, localStorage.getItem(LOOK_KEY));
+look.addRig(scene, hemi, 'world');
 const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
 sun.position.set(-18, 30, 14);
 sun.castShadow = true;
@@ -121,6 +125,7 @@ renderer.setAnimationLoop((time) => {
   overlay.classList.toggle('hidden', input.active || preview);
   if (input.pressed('start')) sfx.init();
 
+  if (input.pressed('look')) look.toggle();
   if (input.pressed('reset')) {
     run.abort();
     runState.result = null;
@@ -152,4 +157,4 @@ renderer.setAnimationLoop((time) => {
 });
 
 // Handy for poking at things from the browser console.
-Object.assign(window, { game: { scene, world, player, weapon, level, renderer, input, run, runState } });
+Object.assign(window, { game: { look, scene, world, player, weapon, level, renderer, input, run, runState } });

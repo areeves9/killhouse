@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Player } from './player';
+import { look } from './look';
 import type { Weapon } from './weapon';
 import type { Door, Level, Target } from './level';
 import type { Input } from './input';
@@ -124,7 +125,7 @@ export class Hud {
     const total = [...level.targets.values()].filter((x) => !x.friendly).length;
     const acc = st.fired ? Math.round(((st.hostileHits + st.friendlyHits) / st.fired) * 100) : 0;
     this.el.stats.textContent =
-      `${this.fps} fps  ${input.usingPad ? 'controller' : 'keyboard/mouse'}\n` +
+      `${this.fps} fps  ${input.usingPad ? 'controller' : 'keyboard/mouse'}  look: ${look.mode} (L)\n` +
       `spread ${weapon.spread.toFixed(2)}°  speed ${player.speed.toFixed(1)} m/s\n` +
       `hostiles ${st.hostileHits}/${total}  friendly hits ${st.friendlyHits}  accuracy ${acc}%`;
   }

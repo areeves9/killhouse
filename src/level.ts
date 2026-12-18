@@ -1,7 +1,8 @@
 // Training facility: every solid is an axis-aligned box with a matching Rapier collider.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { OUTLINE, addOutline, outlinedBox, surface, toon, type Surface } from './surfaces';
+import { OUTLINE, addOutline, outlinedBox, pbr, surface, toon, type Surface } from './surfaces';
+import { look } from './look';
 import type { Area, Course } from './run';
 
 const C = {
@@ -51,6 +52,7 @@ export interface Level {
 }
 
 export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
+  look.pair(toon(C.post), pbr(C.post, 0.45, 0.6)); // painted steel: target stands, door knob
   /** Box from min corner (x0,y0,z0) to max corner (x1,y1,z1). Corner form makes layout easier to read. */
   function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Surface): void {
     const [w, h, d] = [x1 - x0, y1 - y0, z1 - z0];
@@ -153,6 +155,10 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
     plate.position.y = 0.95;
     const head = new THREE.Mesh(headGeo, toon(color));
     head.position.y = 1.43;
+    // Realistic: paper target (ring picture tinted hostile/friendly) on the plate, plain card for the head.
+    look.track(plate, toon(color), pbr(color, 0.95, 0, 'target'));
+    look.track(head, toon(color), pbr(color, 0.9));
+    look.track(post);
     const dims: [number, number, number][] = [[0.05, 0.6, 0.05], [0.5, 0.7, 0.04], [0.22, 0.25, 0.04]];
     [post, plate, head].forEach((m, i) => {
       m.castShadow = true;
@@ -234,10 +240,12 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
+    const decal = { map: tex, polygonOffset: true, polygonOffsetFactor: -1 };
     const mesh = new THREE.Mesh(
       facingWest ? new THREE.PlaneGeometry(a.z1 - a.z0, a.x1 - a.x0) : new THREE.PlaneGeometry(a.x1 - a.x0, a.z1 - a.z0),
-      new THREE.MeshToonMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -1 }),
+      new THREE.MeshToonMaterial(decal),
     );
+    look.track(mesh, mesh.material as THREE.Material, new THREE.MeshStandardMaterial({ ...decal, roughness: 0.7 }));
     mesh.rotation.set(-Math.PI / 2, 0, facingWest ? Math.PI / 2 : 0); // text top points north (or west)
     mesh.position.set((a.x0 + a.x1) / 2, 0.002, (a.z0 + a.z1) / 2);
     mesh.receiveShadow = true;

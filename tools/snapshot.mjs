@@ -3,6 +3,7 @@
 //
 //   npm run dev                                   # in another terminal
 //   node tools/snapshot.mjs <name> [url]          # writes docs/devlog/img/<name>/<spot>.jpg
+//   LOOK=toon node tools/snapshot.mjs <name> [url]   # same, forcing the toon look (default: whatever the game picks)
 //
 // Saved as JPEG (quality 85) to keep the repo small over many milestones.
 // <name> is usually the milestone tag, e.g. v0.4-timed-run. url defaults to http://localhost:5199.
@@ -62,6 +63,8 @@ const run = async (expr) => (await send('Runtime.evaluate', { expression: expr, 
 await send('Page.navigate', { url: `${base}/?preview` });
 for (let i = 0; i < 40 && !(await run('!!window.game')); i++) await sleep(250);
 if (!(await run('!!window.game'))) bail('game did not load (is the dev server running?)');
+
+if (process.env.LOOK) await run(`window.game.look?.set(${JSON.stringify(process.env.LOOK)})`);
 
 for (const s of SPOTS) {
   await run(`(() => {

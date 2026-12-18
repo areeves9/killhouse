@@ -26,6 +26,7 @@ npm run build      # typecheck + production bundle
 | Free look | V or middle mouse (hold) | R3 (toggle) |
 | Open/close door | F | △ |
 | Timed run | Step on START, clear the course, finish on EXIT | |
+| Look: realistic / toon | L | — |
 | Reset / free practice | T | Touchpad |
 | Start / pause | Click / Esc | ✕ or Options / Options |
 
@@ -40,6 +41,7 @@ npm run build      # typecheck + production bundle
 8. `src/headBob.ts`: step-phase head bob, footfall detection, and the weight-dip spring (pure, tested).
 9. `src/run.ts`: timed-run state machine (start pad → pop-up zones → exit), scoring and best time (pure, tested).
 10. `src/viewmodel.ts`: the rifle and gloved hands, modelled in code from extruded profiles and capsules, then baked into a few merged meshes.
+11. `src/look.ts`, `src/textures.ts`: the realistic/toon switch (PBR materials, environment light, tone mapping) and the code-drawn PBR textures.
 
 Dev: `?preview` in the URL hides the start overlay (for screenshots).
 
