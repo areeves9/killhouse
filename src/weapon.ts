@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Input } from './input';
 import type { Player } from './player';
-import type { Level } from './level';
+import { applyEnemyHit, type Level } from './level';
 import type { Sfx } from './audio';
 import { look } from './look';
 import { WeaponState } from './weaponState';
@@ -129,8 +129,20 @@ export class Weapon {
 
     if (hit) {
       const target = this.level.targets.get(hit.collider.handle);
+      const foe = this.level.enemyByCollider.get(hit.collider.handle);
       const normal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
-      if (target && !target.down) {
+      if (foe && !foe.e.dead) {
+        const r = applyEnemyHit(foe.e.hp, foe.head);
+        foe.e.hp = r.hp;
+        if (r.dead) {
+          foe.e.dead = true;
+          foe.e.enemy.setPose('dead'); // turns its colliders off
+        }
+        this.stats.hostileHits++;
+        this.sinceHit = 0;
+        this.sfx.hit();
+        this.fx.sparks(end, normal, 0xffb070);
+      } else if (target && !target.down) {
         target.down = true;
         target.hit = true;
         target.collider.setEnabled(false);

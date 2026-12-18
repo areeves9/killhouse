@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Input } from './input';
 import { Sfx } from './audio';
-import { buildLevel, type Door } from './level';
+import { buildLevel, enemyTally, type Door } from './level';
 import { Player } from './player';
 import { Weapon } from './weapon';
 import { LOOK_KEY, look } from './look';
@@ -71,10 +71,12 @@ function onRunEvents(events: ReturnType<RunTracker['update']>): void {
       case 'finish': {
         const ts = courseTargets();
         const st = weapon.stats;
+        const tally = enemyTally(level.enemies);
+        const paperHostiles = ts.filter((t) => !t.friendly);
         runState.result = scoreRun({
           time: e.time,
-          hostiles: ts.filter((t) => !t.friendly).length,
-          hostilesDown: ts.filter((t) => !t.friendly && t.hit).length,
+          hostiles: tally.hostiles + paperHostiles.length,
+          hostilesDown: tally.hostilesDown + paperHostiles.filter((t) => t.hit).length,
           friendliesHit: ts.filter((t) => t.friendly && t.hit).length,
           shots: st.fired - runStartShots.fired,
           shotsOnTarget: st.hostileHits + st.friendlyHits - runStartShots.hits,
