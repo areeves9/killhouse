@@ -6,6 +6,7 @@ import { look } from './look';
 import type { Area, Course } from './run';
 import { buildEnemy, type Enemy } from './enemy';
 import { DAMAGE } from './combat';
+import { loadProp, placeProp, type Bounds } from './props';
 
 const C = {
   hostile: 0xd8572a,
@@ -81,6 +82,8 @@ export interface Level {
 export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
   look.pair(toon(C.post), pbr(C.post, 0.45, 0.6)); // painted steel: target stands, door knob
   /** Box from min corner (x0,y0,z0) to max corner (x1,y1,z1). Corner form makes layout easier to read. */
+  /** Crate boxes, swapped for the Blender crate model once it loads (the textured box stays if it fails). */
+  const crates: { mesh: THREE.Mesh; bounds: Bounds }[] = [];
   function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Surface): void {
     const [w, h, d] = [x1 - x0, y1 - y0, z1 - z0];
     const [cx, cy, cz] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
@@ -89,6 +92,7 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
     mesh.position.set(cx, cy, cz);
     scene.add(mesh);
     world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(cx, cy, cz));
+    if (look === 'crate') crates.push({ mesh, bounds: { min: [x0, y0, z0], max: [x1, y1, z1] } });
   }
 
   // --- Shell: floor and perimeter (x -20..20, z -30..20) ---
@@ -290,6 +294,16 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
     mesh.raycast = () => {};
     scene.add(mesh);
   }
+
+  // Colliders stay the boxes above; only the visuals change.
+  loadProp(`${import.meta.env.BASE_URL}models/crate.glb`)
+    .then((model) => {
+      for (const c of crates) {
+        scene.remove(c.mesh);
+        scene.add(placeProp(model, c.bounds, OUTLINE.world));
+      }
+    })
+    .catch((err) => console.warn('crate model did not load; keeping box crates', err));
 
   const DOOR_OPEN = THREE.MathUtils.degToRad(100);
   const DOOR_SPEED = 3.2; // rad/s
