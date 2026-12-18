@@ -19,7 +19,8 @@ export interface Course {
 }
 
 export type RunPhase = 'idle' | 'ready' | 'running' | 'finished';
-export type RunEvent = { type: 'ready' } | { type: 'start' } | { type: 'zone'; id: string } | { type: 'finish'; time: number };
+export type RunEvent = { type: 'ready' } | { type: 'start' } | { type: 'zone'; id: string } | { type: 'finish'; time: number }
+  | { type: 'dead' };
 
 export class RunTracker {
   phase: RunPhase = 'idle';
@@ -62,6 +63,13 @@ export class RunTracker {
     }
   }
 
+  /** The player died: a running run ends as a fail. No-op in any other phase. */
+  fail(): RunEvent[] {
+    if (this.phase !== 'running') return [];
+    this.phase = 'finished';
+    return [{ type: 'dead' }];
+  }
+
   /** Back to free practice; standing on the pad arms a new run. */
   abort(): void {
     this.phase = 'idle';
@@ -81,6 +89,8 @@ export interface RunTally {
   shots: number;
   /** Shots that hit any target. */
   shotsOnTarget: number;
+  /** The player died during the run. */
+  dead?: boolean;
 }
 
 export interface RunScore {
@@ -89,7 +99,9 @@ export interface RunScore {
   friendliesHit: number;
   wastedShots: number;
   penalty: number;
+  /** Infinity for a dead run. */
   total: number;
+  dead: boolean;
 }
 
 export function scoreRun(t: RunTally): RunScore {
@@ -97,7 +109,16 @@ export function scoreRun(t: RunTally): RunScore {
   const wastedShots = Math.max(0, t.shots - t.shotsOnTarget);
   const penalty =
     missedHostiles * PENALTY.missedHostile + t.friendliesHit * PENALTY.friendlyHit + wastedShots * PENALTY.wastedShot;
-  return { time: t.time, missedHostiles, friendliesHit: t.friendliesHit, wastedShots, penalty, total: t.time + penalty };
+  const dead = t.dead === true;
+  return {
+    time: t.time,
+    missedHostiles,
+    friendliesHit: t.friendliesHit,
+    wastedShots,
+    penalty,
+    total: dead ? Infinity : t.time + penalty,
+    dead,
+  };
 }
 
 const BEST_KEY = 'killhouse.bestTime';
@@ -108,8 +129,9 @@ export function loadBest(store: Pick<Storage, 'getItem'>): number | null {
   return Number.isFinite(v) && v > 0 ? v : null;
 }
 
-/** Saves `total` if it beats the best. Returns true for a new best. */
+/** Saves `total` if it beats the best. Returns true for a new best. Non-finite totals (dead runs) never count. */
 export function saveIfBest(store: Pick<Storage, 'getItem' | 'setItem'>, total: number): boolean {
+  if (!Number.isFinite(total)) return false;
   const best = loadBest(store);
   if (best !== null && best <= total) return false;
   store.setItem(BEST_KEY, total.toFixed(3));

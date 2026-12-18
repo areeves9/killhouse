@@ -4,10 +4,13 @@ import { look } from './look';
 import type { Weapon } from './weapon';
 import type { Door, Level, Target } from './level';
 import type { Input } from './input';
+import type { Health } from './combat';
 import { PENALTY, type RunScore, type RunTracker } from './run';
 
 const $ = (id: string) => document.getElementById(id)!;
 /** Seconds as m:ss.cc */
+/** Seconds the damage flash takes to fade. */
+const DAMAGE_FADE = 0.7;
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 
 export class Hud {
@@ -25,12 +28,38 @@ export class Hud {
     timer: $('timer'),
     runmsg: $('runmsg'),
     results: $('results'),
+    health: $('health'),
+    healthFill: $('healthfill'),
+    healthText: $('healthtext'),
+    damage: $('damage'),
+    damageArrow: $('damagearrow'),
   };
+  /** Seconds left on the damage flash (0 = hidden). */
+  private damageLeft = 0;
   private frames = 0;
   private fpsTime = 0;
   private fps = 0;
   /** Spread as drawn: eased toward the real value so the pips glide instead of jumping. */
   private shownSpread = 0;
+
+  /** Health readout and bar. */
+  updateHealth(health: Health): void {
+    const frac = Math.max(0, Math.min(1, health.hp / health.max));
+    this.el.healthFill.style.width = `${frac * 100}%`;
+    this.el.healthFill.style.background = frac <= 0.3 ? '#e33' : frac <= 0.6 ? '#fc6' : '#6c6';
+    this.el.healthText.textContent = String(Math.max(0, Math.ceil(health.hp)));
+  }
+
+  /**
+   * Red vignette pulse plus an arrow toward the shooter.
+   * `fromAngleRad` is relative to the camera's facing: 0 = straight ahead (arrow at top of screen),
+   * positive = to the right (clockwise), so PI/2 = right, PI = behind, -PI/2 = left.
+   */
+  damage(fromAngleRad: number): void {
+    this.damageLeft = DAMAGE_FADE;
+    this.el.damageArrow.style.transform = `translate(-50%, -50%) rotate(${fromAngleRad}rad) translateY(-150px)`;
+    this.el.damage.style.opacity = '1';
+  }
 
   /** Run timer, status line, and the results card. */
   updateRun(
@@ -57,6 +86,13 @@ export class Hud {
     this.el.results.style.display = run.phase === 'finished' && r ? 'block' : 'none';
     if (r && run.phase === 'finished' && this.shownResult !== r) {
       this.shownResult = r;
+      if (r.dead) {
+        this.el.results.innerHTML =
+          `<h2 class="kia">KIA</h2>` +
+          `<p>Time ${fmt(r.time)}</p>` +
+          `<p class="hint">Walk back to the START pad to run again · ${resetKey} for free practice</p>`;
+        return;
+      }
       const row = (label: string, n: number, each: number) =>
         `<tr><td>${label}</td><td>${n} × ${each}s</td><td>+${(n * each).toFixed(2)}</td></tr>`;
       this.el.results.innerHTML =
@@ -73,6 +109,10 @@ export class Hud {
   private shownResult: RunScore | null = null;
 
   update(dt: number, player: Player, weapon: Weapon, level: Level, input: Input, door?: Door): void {
+    if (this.damageLeft > 0) {
+      this.damageLeft = Math.max(0, this.damageLeft - dt);
+      this.el.damage.style.opacity = String(this.damageLeft / DAMAGE_FADE);
+    }
     // Crosshair gap = where the spread cone meets the screen.
     const halfFov = THREE.MathUtils.degToRad(player.camera.fov / 2);
     this.shownSpread = THREE.MathUtils.damp(this.shownSpread, weapon.spread, 18, dt);
