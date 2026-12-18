@@ -13,6 +13,7 @@ photo-realistic, so every entry records both the visuals and the stack.
 | `v0.3-focus-lowready` | 2026-12-15 | [Focus, head bob, low ready](2026-12-15-focus-headbob-lowready.md) | Deliberate-movement mechanics, sticky movement fix |
 | `v0.4-timed-run` | 2026-12-16 | [Feel polish and timed run](2026-12-16-feel-and-timed-run.md) | Footsteps, weight, a scored course, room 2 |
 | `v0.5-viewmodel` | 2026-12-16 | [Rifle and gloved hands](2026-12-16-viewmodel-hands.md) | Procedural SMG, gloved hands, reload animation |
+| `v0.6-realistic-look` | 2026-12-17 | [Realistic look](2026-12-17-realistic-look.md) | PBR materials, environment light, tone mapping, procedural textures; toon behind the L key |
 
 How the stack and art direction have changed across all of these: [STACK.md](STACK.md).
 
