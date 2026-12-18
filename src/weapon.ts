@@ -5,6 +5,7 @@ import type { Input } from './input';
 import type { Player } from './player';
 import type { Level } from './level';
 import type { Sfx } from './audio';
+import { look } from './look';
 import { WeaponState } from './weaponState';
 import { addBloom, recoverBloom, sampleCone, spreadDegrees } from './ballistics';
 import { LEFT_RELOAD, MUZZLE, buildViewmodel, type Viewmodel } from './viewmodel';
@@ -236,7 +237,9 @@ export class Weapon {
     this.rig.add(this.gun);
     this.vmScene.add(this.rig);
 
-    this.vmScene.add(new THREE.HemisphereLight(0xdde6ff, 0x404040, 1.6));
+    const hemi = new THREE.HemisphereLight(0xdde6ff, 0x404040, 1.6);
+    this.vmScene.add(hemi);
+    look.addRig(this.vmScene, hemi, 'viewmodel');
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
     key.position.set(0.5, 1, 0.3);
     this.vmScene.add(key);

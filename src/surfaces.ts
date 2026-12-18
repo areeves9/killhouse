@@ -1,6 +1,8 @@
 // The "hybrid" look: code-drawn textures under toon lighting, with ink outlines.
 // Everything visual about a surface lives here so level, door, targets and rifle stay consistent.
 import * as THREE from 'three';
+import { look } from './look';
+import { PBR, seeded, textures, type PbrKind } from './textures';
 
 export type Surface = 'brick' | 'concrete' | 'tile' | 'wood' | 'crate' | 'metal' | 'plaster';
 
@@ -23,7 +25,10 @@ const colorMats = new Map<number, THREE.MeshToonMaterial>();
 /** Flat-colour toon material (targets, small parts, the rifle). */
 export function toon(color: number): THREE.MeshToonMaterial {
   let m = colorMats.get(color);
-  if (!m) colorMats.set(color, (m = new THREE.MeshToonMaterial({ color, gradientMap: gradient })));
+  if (!m) {
+    colorMats.set(color, (m = new THREE.MeshToonMaterial({ color, gradientMap: gradient })));
+    look.pair(m, pbr(color)); // callers wanting a specific roughness/metalness re-pair it
+  }
   return m;
 }
 
@@ -31,7 +36,41 @@ const surfaceMats = new Map<Surface, THREE.MeshToonMaterial>();
 /** Textured toon material. Textures are drawn on first use (needs a DOM canvas). */
 export function surface(s: Surface): THREE.MeshToonMaterial {
   let m = surfaceMats.get(s);
-  if (!m) surfaceMats.set(s, (m = new THREE.MeshToonMaterial({ map: drawTexture(s), gradientMap: gradient })));
+  if (!m) {
+    surfaceMats.set(s, (m = new THREE.MeshToonMaterial({ map: drawTexture(s), gradientMap: gradient })));
+    look.pair(m, surfacePbr(s));
+  }
+  return m;
+}
+
+const pbrMats = new Map<string, THREE.MeshStandardMaterial>();
+/** Realistic twin of a textured surface: colour + bump maps, per-surface roughness. Shared and cached. */
+export function surfacePbr(kind: PbrKind): THREE.MeshStandardMaterial {
+  let m = pbrMats.get(kind);
+  if (!m) {
+    const spec = PBR[kind];
+    const t = textures(kind, TILE_METRES);
+    m = new THREE.MeshStandardMaterial({
+      map: t.map, bumpMap: t.bump, bumpScale: spec.bumpScale, roughness: spec.roughness, metalness: spec.metalness,
+    });
+    pbrMats.set(kind, m);
+  }
+  return m;
+}
+
+/**
+ * Realistic material for small parts (targets, rifle, gloves): a colour, optionally tinting a texture.
+ * Cached per setting so no two meshes ever build the same material.
+ */
+export function pbr(color: number, roughness = 0.7, metalness = 0, kind?: PbrKind): THREE.MeshStandardMaterial {
+  const key = `${color}/${roughness}/${metalness}/${kind ?? ''}`;
+  let m = pbrMats.get(key);
+  if (!m) {
+    const t = kind ? textures(kind, TILE_METRES) : undefined;
+    m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    if (kind && t) Object.assign(m, { map: t.map, bumpMap: t.bump, bumpScale: PBR[kind].bumpScale });
+    pbrMats.set(key, m);
+  }
   return m;
 }
 
@@ -62,6 +101,7 @@ export function outlinedBox(
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(boxGeo(w, h, d), material);
   mesh.castShadow = mesh.receiveShadow = true;
+  look.track(mesh); // shows the PBR twin of `material` in realistic mode
   if (outline > 0) addOutline(mesh, w, h, d, outline);
   return mesh;
 }
@@ -71,20 +111,13 @@ export function addOutline(mesh: THREE.Mesh, w: number, h: number, d: number, t:
   hull.scale.set((w + 2 * t) / w, (h + 2 * t) / h, (d + 2 * t) / d);
   hull.castShadow = false;
   hull.raycast = () => {}; // never pickable
+  look.trackOutline(hull); // hidden in realistic mode
   mesh.add(hull);
 }
 
 // ---------------------------------------------------------------------------
 // Code-drawn textures. Seeded so they look the same on every load.
 
-function seeded(seed: number): () => number {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const tint = (hex: string, f: number) => '#' + new THREE.Color(hex).multiplyScalar(f).getHexString();
 type Draw = (g: CanvasRenderingContext2D, s: number, r: () => number) => void;
 

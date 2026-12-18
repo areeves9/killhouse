@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { toon } from './surfaces';
+import { pbr, toon } from './surfaces';
+import { look } from './look';
 
 const C = {
   metal: 0x34373a, // parkerized steel
@@ -19,6 +20,22 @@ const C = {
   gloveDark: 0x2c2f25, // knuckle pads, palm patches
   sleeve: 0x2e3542,
   cuff: 0x252a33,
+};
+/** Toon material for the cel look, paired with a PBR twin for the realistic look. */
+function vmMat(color: number, roughness: number, metalness = 0): THREE.Material {
+  const t = toon(color);
+  look.pair(t, pbr(color, roughness, metalness));
+  return t;
+}
+const M = {
+  metal: vmMat(C.metal, 0.45, 0.7),
+  metalLight: vmMat(C.metalLight, 0.4, 0.7),
+  polymer: vmMat(C.polymer, 0.5),
+  rubber: vmMat(C.rubber, 0.85),
+  glove: vmMat(C.glove, 0.9),
+  gloveDark: vmMat(C.gloveDark, 0.8),
+  sleeve: vmMat(C.sleeve, 0.95),
+  cuff: vmMat(C.cuff, 0.9),
 };
 const INK = 0x15171a;
 const INK_THICKNESS = 0.0018;
@@ -57,9 +74,9 @@ export function buildViewmodel(): Viewmodel {
 // Rifle: a compact 9 mm SMG in the classic roller-delayed style.
 
 function buildRifle(g: THREE.Group): void {
-  const metal = toon(C.metal);
-  const metalL = toon(C.metalLight);
-  const poly = toon(C.polymer);
+  const metal = M.metal;
+  const metalL = M.metalLight;
+  const poly = M.polymer;
 
   // Receiver: round-topped sheet-metal tube with the magwell underneath.
   add(g, profile([[0.13, -0.034], [0.13, -0.086], [-0.055, -0.088], [-0.06, -0.118], [-0.115, -0.118],
@@ -85,7 +102,7 @@ function buildRifle(g: THREE.Group): void {
   add(g, profile([[-0.17, -0.04], [-0.17, -0.092], [-0.305, -0.085], [-0.335, -0.072], [-0.335, -0.045]], 0.05, 0.006), poly);
   for (let i = 0; i < 5; i++) {
     const z = -0.2 - i * 0.022;
-    for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(0.003, 0.026, 0.005), toon(C.rubber), [s * 0.026, -0.066, z]);
+    for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(0.003, 0.026, 0.005), M.rubber, [s * 0.026, -0.066, z]);
   }
   // Barrel and the three-lug muzzle.
   add(g, tube(0.0085, 0.13), metal, [0, -0.048, -0.4], [Math.PI / 2, 0, 0]);
@@ -96,7 +113,7 @@ function buildRifle(g: THREE.Group): void {
     add(g, new THREE.BoxGeometry(0.006, 0.006, 0.012), metal,
       [Math.cos(a) * 0.012, -0.048 + Math.sin(a) * 0.012, -0.47]);
   }
-  add(g, tube(0.0045, 0.004), toon(C.rubber), [0, -0.048, -0.507], [Math.PI / 2, 0, 0], false); // bore
+  add(g, tube(0.0045, 0.004), M.rubber, [0, -0.048, -0.507], [Math.PI / 2, 0, 0], false); // bore
 
   // Polymer trigger group: housing plus a raked pistol grip with finger swells.
   add(g, profile([[-0.045, -0.084], [0.125, -0.084], [0.127, -0.1], [0.15, -0.205], [0.144, -0.218],
@@ -114,7 +131,7 @@ function buildRifle(g: THREE.Group): void {
   // Kept short with a low comb so it stays out of the sight picture when aiming.
   add(g, profile([[0.12, -0.03], [0.33, -0.066], [0.34, -0.072], [0.34, -0.16], [0.325, -0.164], [0.25, -0.12],
     [0.16, -0.1], [0.12, -0.094]], 0.04, 0.005), poly);
-  add(g, profile([[0.34, -0.064], [0.354, -0.064], [0.354, -0.168], [0.34, -0.168]], 0.044, 0.004), toon(C.rubber));
+  add(g, profile([[0.34, -0.064], [0.354, -0.064], [0.354, -0.168], [0.34, -0.168]], 0.044, 0.004), M.rubber);
   // Sling loop at the rear of the receiver.
   add(g, new THREE.TorusGeometry(0.008, 0.0018, 5, 14), metalL, [-0.024, -0.05, 0.12], [0, Math.PI / 2, 0]);
 }
@@ -131,16 +148,16 @@ function buildMagazine(g: THREE.Group): void {
   const arc = (r: number, t: number): [number, number] => [cz + r * Math.cos(t), cy - r * Math.sin(t)];
   for (let i = 0; i <= 10; i++) pts.push(arc(rear, -0.04 + (i / 10) * (T + 0.04)));
   for (let i = 10; i >= 0; i--) pts.push(arc(front, -0.04 + (i / 10) * (T + 0.04)));
-  add(g, profile(pts, 0.024, 0.002), toon(C.metal));
+  add(g, profile(pts, 0.024, 0.002), M.metal);
   // Witness ribs down the sides, and a floor plate.
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       const [z, y] = arc((rear + front) / 2, 0.08 + i * 0.1);
-      add(g, new THREE.BoxGeometry(0.002, 0.004, 0.026), toon(C.metalLight), [s * 0.0125, y, z], [0.08 + i * 0.1, 0, 0]);
+      add(g, new THREE.BoxGeometry(0.002, 0.004, 0.026), M.metalLight, [s * 0.0125, y, z], [0.08 + i * 0.1, 0, 0]);
     }
   }
   const [pz, py] = arc((rear + front) / 2, T);
-  add(g, new RoundedBoxGeometry(0.028, 0.008, 0.058, 1, 0.0025), toon(C.polymer),
+  add(g, new RoundedBoxGeometry(0.028, 0.008, 0.058, 1, 0.0025), M.polymer,
     [0, py - 0.004 * Math.cos(T), pz - 0.004 * Math.sin(T)], [T, 0, 0]);
 }
 
@@ -170,10 +187,10 @@ function wrapFinger(frame: THREE.Object3D, w: Wrap, h: number, scale = 1): void 
     a += (w.dir * FINGER.lengths[i] * scale) / ((w.ax + w.az) / 2 + r);
     pts.push(at(a, r));
   }
-  for (let i = 0; i < 3; i++) limb(frame, pts[i], pts[i + 1], FINGER.radius[i], toon(C.glove));
+  for (let i = 0; i < 3; i++) limb(frame, pts[i], pts[i + 1], FINGER.radius[i], M.glove);
   // Knuckle pad on the back of the first joint.
   const k = at(w.start, FINGER.radius[0] + 0.009);
-  add(frame, new RoundedBoxGeometry(0.009, 0.012, 0.009, 1, 0.003), toon(C.gloveDark), k.toArray(), [0, -w.start, 0]);
+  add(frame, new RoundedBoxGeometry(0.009, 0.012, 0.009, 1, 0.003), M.gloveDark, k.toArray(), [0, -w.start, 0]);
 }
 
 function buildRightHand(g: THREE.Group): void {
@@ -189,22 +206,22 @@ function buildRightHand(g: THREE.Group): void {
   wrapFinger(f, w, -0.071, 0.8);
   const idx = [new THREE.Vector3(0.026, -0.012, -0.024), new THREE.Vector3(0.018, -0.012, -0.048),
     new THREE.Vector3(0.01, -0.012, -0.066), new THREE.Vector3(0.005, -0.014, -0.078)];
-  for (let i = 0; i < 3; i++) limb(f, idx[i], idx[i + 1], FINGER.radius[i], toon(C.glove));
+  for (let i = 0; i < 3; i++) limb(f, idx[i], idx[i + 1], FINGER.radius[i], M.glove);
 
   // Palm on the right-rear of the grip; back of the hand faces out.
-  add(f, new RoundedBoxGeometry(0.024, 0.078, 0.07, 2, 0.01), toon(C.glove), [0.03, -0.042, 0.014], [0, 0.3, 0]);
-  add(f, new RoundedBoxGeometry(0.006, 0.05, 0.045, 1, 0.003), toon(C.gloveDark), [0.043, -0.04, 0.02], [0, 0.3, 0]);
+  add(f, new RoundedBoxGeometry(0.024, 0.078, 0.07, 2, 0.01), M.glove, [0.03, -0.042, 0.014], [0, 0.3, 0]);
+  add(f, new RoundedBoxGeometry(0.006, 0.05, 0.045, 1, 0.003), M.gloveDark, [0.043, -0.04, 0.02], [0, 0.3, 0]);
   // Thumb over the top, along the left side of the receiver.
   const th = [new THREE.Vector3(0.018, -0.012, 0.042), new THREE.Vector3(-0.004, 0.004, 0.036),
     new THREE.Vector3(-0.026, 0.006, 0.016), new THREE.Vector3(-0.03, 0.004, -0.008)];
-  for (let i = 0; i < 3; i++) limb(f, th[i], th[i + 1], 0.0095 - i * 0.0006, toon(C.glove));
+  for (let i = 0; i < 3; i++) limb(f, th[i], th[i + 1], 0.0095 - i * 0.0006, M.glove);
 
   // Wrist, glove cuff and sleeve running back out of view.
   const wrist = new THREE.Vector3(0.036, -0.06, 0.07);
   const cuffEnd = new THREE.Vector3(0.07, -0.13, 0.16);
-  limb(f, new THREE.Vector3(0.03, -0.045, 0.04), wrist, 0.024, toon(C.glove));
-  limb(f, wrist, cuffEnd, 0.027, toon(C.cuff));
-  limb(f, cuffEnd, new THREE.Vector3(0.15, -0.33, 0.48), 0.036, toon(C.sleeve));
+  limb(f, new THREE.Vector3(0.03, -0.045, 0.04), wrist, 0.024, M.glove);
+  limb(f, wrist, cuffEnd, 0.027, M.cuff);
+  limb(f, cuffEnd, new THREE.Vector3(0.15, -0.33, 0.48), 0.036, M.sleeve);
 }
 
 function buildLeftHand(g: THREE.Group): void {
@@ -222,19 +239,19 @@ function buildLeftHand(g: THREE.Group): void {
 
   const palmAt = -1.95; // radians: below and to the left
   const r = 0.028 + 0.012;
-  add(f, new RoundedBoxGeometry(0.07, 0.074, 0.024, 2, 0.01), toon(C.glove),
+  add(f, new RoundedBoxGeometry(0.07, 0.074, 0.024, 2, 0.01), M.glove,
     [r * Math.cos(palmAt), 0.05, r * Math.sin(palmAt)], [0, Math.PI / 2 - palmAt, 0]);
   // Thumb along the left side, pointing forward.
   const th = [new THREE.Vector3(-0.036, 0.018, -0.026), new THREE.Vector3(-0.04, 0.04, -0.006),
     new THREE.Vector3(-0.037, 0.06, 0.006), new THREE.Vector3(-0.033, 0.078, 0.012)];
-  for (let i = 0; i < 3; i++) limb(f, th[i], th[i + 1], 0.0095 - i * 0.0006, toon(C.glove));
+  for (let i = 0; i < 3; i++) limb(f, th[i], th[i + 1], 0.0095 - i * 0.0006, M.glove);
 
   // Wrist hangs below-left, forearm runs back toward the elbow.
   const wrist = new THREE.Vector3(-0.035, -0.01, -0.06);
   const cuffEnd = new THREE.Vector3(-0.07, -0.08, -0.11);
-  limb(f, new THREE.Vector3(-0.02, 0.03, -0.04), wrist, 0.024, toon(C.glove));
-  limb(f, wrist, cuffEnd, 0.027, toon(C.cuff));
-  limb(f, cuffEnd, new THREE.Vector3(-0.3, -0.46, -0.3), 0.036, toon(C.sleeve));
+  limb(f, new THREE.Vector3(-0.02, 0.03, -0.04), wrist, 0.024, M.glove);
+  limb(f, wrist, cuffEnd, 0.027, M.cuff);
+  limb(f, cuffEnd, new THREE.Vector3(-0.3, -0.46, -0.3), 0.036, M.sleeve);
 }
 
 // ---------------------------------------------------------------------------
@@ -331,7 +348,15 @@ function bake(root: THREE.Group): THREE.Group {
     o.geometry.dispose();
   });
   const out = new THREE.Group();
-  for (const [mat, geos] of byMat) out.add(new THREE.Mesh(mergeGeometries(geos), mat));
-  if (hulls.length) out.add(new THREE.Mesh(mergeGeometries(hulls), ink));
+  for (const [mat, geos] of byMat) {
+    const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+    look.track(mesh); // swaps to the PBR twin in realistic mode
+    out.add(mesh);
+  }
+  if (hulls.length) {
+    const hull = new THREE.Mesh(mergeGeometries(hulls), ink);
+    look.trackOutline(hull);
+    out.add(hull);
+  }
   return out;
 }
