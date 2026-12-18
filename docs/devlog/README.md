@@ -14,6 +14,7 @@ photo-realistic, so every entry records both the visuals and the stack.
 | `v0.4-timed-run` | 2026-12-16 | [Feel polish and timed run](2026-12-16-feel-and-timed-run.md) | Footsteps, weight, a scored course, room 2 |
 | `v0.5-viewmodel` | 2026-12-16 | [Rifle and gloved hands](2026-12-16-viewmodel-hands.md) | Procedural SMG, gloved hands, reload animation |
 | `v0.6-realistic-look` | 2026-12-17 | [Realistic look](2026-12-17-realistic-look.md) | PBR materials, environment light, tone mapping, procedural textures; toon behind the L key |
+| `v0.8-enemy-ai` | 2026-12-17 | [Enemy AI](2026-12-17-enemy-ai.md) | Enemies that see, hear and shoot back; player health, damage arrow, KIA; first Blender model (crate) |
 
 How the stack and art direction have changed across all of these: [STACK.md](STACK.md).
 
