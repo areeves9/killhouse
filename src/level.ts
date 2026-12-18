@@ -4,6 +4,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { OUTLINE, addOutline, outlinedBox, pbr, surface, toon, type Surface } from './surfaces';
 import { look } from './look';
 import type { Area, Course } from './run';
+import { buildEnemy, type Enemy } from './enemy';
+import { DAMAGE } from './combat';
 
 const C = {
   hostile: 0xd8572a,
@@ -26,6 +28,27 @@ export interface Target {
   popIn: number;
 }
 
+/** A course hostile: a placeholder enemy plus its run state. */
+export interface CourseEnemy {
+  enemy: Enemy;
+  zone: string;
+  hp: number;
+  dead: boolean;
+  /** Shown and shootable (the zone has triggered, or no run is under way). */
+  active: boolean;
+}
+
+/** hp left after a player shot; a head hit does `headshotMul` times the damage. */
+export function applyEnemyHit(hp: number, head: boolean): { hp: number; dead: boolean } {
+  const left = Math.max(0, hp - DAMAGE.playerShot * (head ? DAMAGE.headshotMul : 1));
+  return { hp: left, dead: left <= 0 };
+}
+
+/** Run-score inputs from the course enemies: every one is a hostile, the dead ones are down. */
+export function enemyTally(enemies: { dead: boolean }[]): { hostiles: number; hostilesDown: number } {
+  return { hostiles: enemies.length, hostilesDown: enemies.filter((e) => e.dead).length };
+}
+
 export interface Door {
   hinge: THREE.Group;
   body: RAPIER.RigidBody;
@@ -36,6 +59,10 @@ export interface Door {
 
 export interface Level {
   targets: Map<number, Target>;
+  /** Course hostiles. */
+  enemies: CourseEnemy[];
+  /** Keyed by head/torso collider handle, so a raycast hit can find its enemy. */
+  enemyByCollider: Map<number, { e: CourseEnemy; head: boolean }>;
   /** Keyed by collider handle, so a raycast hit can find its door. */
   doors: Map<number, Door>;
   /** Open (away from the player) or close a door. */
@@ -179,7 +206,18 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
 
   /** Rotation that turns a target's face toward a point on the floor plan. */
   const facing = (x: number, z: number, vx: number, vz: number) => Math.atan2(vx - x, vz - z);
-  const hostile = (x: number, y: number, z: number, rotY: number, zone: string) => target(x, y, z, rotY, false, zone);
+  const enemies: CourseEnemy[] = [];
+  const enemyByCollider = new Map<number, { e: CourseEnemy; head: boolean }>();
+  /** Seconds until an enemy's zone shows it, or -1 if not waiting. */
+  const enemyPopIn = new Map<CourseEnemy, number>();
+  const hostile = (x: number, y: number, z: number, rotY: number, zone: string) => {
+    const enemy = buildEnemy(scene, world, x, y, z, rotY);
+    const e: CourseEnemy = { enemy, zone, hp: DAMAGE.enemyHp, dead: false, active: true };
+    enemies.push(e);
+    enemyByCollider.set(enemy.head.handle, { e, head: true });
+    enemyByCollider.set(enemy.torso.handle, { e, head: false });
+    enemyPopIn.set(e, -1);
+  };
   const friendly = (x: number, y: number, z: number, rotY: number, zone: string) => target(x, y, z, rotY, true, zone);
 
   // Range lanes at 10 / 20 / 33 m from the bench: always up, free practice outside the course.
@@ -259,6 +297,8 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
 
   return {
     targets,
+    enemies,
+    enemyByCollider,
     doors,
     spawn: new THREE.Vector3(0, 0, 12),
     course,
@@ -270,10 +310,17 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
         t.popIn = -1;
         t.collider.setEnabled(false);
       }
+      for (const e of enemies) {
+        e.active = false;
+        enemyPopIn.set(e, -1);
+        e.enemy.setVisible(false);
+        e.enemy.setCollidable(false);
+      }
     },
     popZone(id: string) {
       let i = 0;
       for (const t of targets.values()) if (t.zone === id) t.popIn = 0.15 + 0.3 * i++;
+      for (const e of enemies) if (e.zone === id) enemyPopIn.set(e, 0.15 + 0.3 * i++);
     },
     toggleDoor(d: Door, playerPos: THREE.Vector3) {
       if (d.goal !== 0) {
@@ -308,6 +355,19 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
         t.fall += Math.sign(goal - t.fall) * Math.min(Math.abs(goal - t.fall), dt * 7);
         t.pivot.rotation.x = -t.fall * t.fall * (Math.PI / 2); // ease-in, falls away from shooter
       }
+      for (const e of enemies) {
+        const wait = enemyPopIn.get(e)!;
+        if (wait >= 0) {
+          enemyPopIn.set(e, wait - dt);
+          if (wait - dt < 0) {
+            e.active = true;
+            e.enemy.setVisible(true);
+            e.enemy.setCollidable(true);
+            popped++;
+          }
+        }
+        e.enemy.update(dt);
+      }
       return popped;
     },
     resetTargets() {
@@ -316,6 +376,15 @@ export function buildLevel(scene: THREE.Scene, world: RAPIER.World): Level {
         t.hit = false;
         t.popIn = -1;
         t.collider.setEnabled(true);
+      }
+      for (const e of enemies) {
+        e.hp = DAMAGE.enemyHp;
+        e.dead = false;
+        e.active = true;
+        enemyPopIn.set(e, -1);
+        e.enemy.setPose('idle');
+        e.enemy.setVisible(true);
+        e.enemy.setCollidable(true);
       }
     },
   };
