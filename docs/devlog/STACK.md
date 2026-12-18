@@ -10,10 +10,11 @@ One row per era. Add a row whenever a library, tool, asset source, or the art di
 | v0.4 timed run | 2026-12-16 | same, plus canvas-drawn floor signs | same | same | same | same | + footsteps, landing, beeps | Gameplay loop (scored run); feel polish |
 | v0.5 viewmodel | 2026-12-16 | same; viewmodel baked to merged meshes, normal-pushed outline shader | same | same | same, first detailed hero asset | Rifle and hands modelled in code (extruded profiles, capsules) | same | The always-on-screen gun set the impression of the whole game |
 | v0.6 realistic look | 2026-12-17 | `MeshStandardMaterial` (PBR), `RoomEnvironment` + PMREM environment light, ACES filmic tone mapping, sun shadows; toon kept behind a toggle (L) | same | same | Realistic-leaning PBR by default, toon hybrid optional | Higher-resolution (512 px) canvas colour + bump maps, still no image files | same | First steps toward photo-realism without leaving the stack: lighting and materials change the picture more than geometry does |
+| v0.8 enemy AI | 2026-12-17 | same | same, plus enemy line-of-sight raycasts | same, plus `GLTFLoader` | same; box placeholder enemies | First model file: `public/models/crate.glb` made in Blender (via the Blender MCP server); materials still come from the game's own toon/PBR sets | + enemy shots, near-miss cracks, hurt sound | Gameplay: hostiles that see, hear and shoot back; the crate was the first test of the Blender-to-`.glb` pipeline |
 
 ## Planned direction
 
-- **Next art step:** real low-poly gun and gloved arms (`.glb` via `GLTFLoader`, made or sourced in Blender),
+- **Next art step:** a rigged Blender enemy model, then real low-poly gun and gloved arms (`.glb` via `GLTFLoader`, made or sourced in Blender),
   a viewmodel FOV, and a screen-space outline pass.
 - **Done in v0.6:** PBR materials, environment light and tone mapping. **Still to do:** a real HDRI,
   lightmaps baked in Blender, SSAO and SMAA, or move engines (Unreal 5 / Unity HDRP / Godot) if the goal

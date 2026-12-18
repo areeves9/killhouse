@@ -2,10 +2,18 @@
 
 Tactical first-person training-range prototype. Three.js (rendering) + Rapier (physics, WASM) + TypeScript + Vite.
 
+## Features
+- Deliberate first-person movement: sprint, walk, slow walk, crouch, lean, free look, doors.
+- Hitscan SMG with spread and bloom, recoil, reload and fire modes; a procedural rifle and gloved hands.
+- A timed course through a gray-box killhouse with pop-up targets (hostile and friendly).
+- Enemies that see (view cone, line of sight), hear (footsteps and gunshots fall off with distance), react after a delay and shoot back. Crouching and creeping keep you quiet; sprinting does not.
+- Player health bar, a damage arrow pointing at who hit you, and a KIA card when you die (press T to reset).
+- Realistic (PBR) and toon looks, switchable with L.
+
 ```sh
 npm install
 npm run dev        # http://localhost:5199
-npm test           # unit tests for accuracy + weapon state
+npm test           # unit tests: accuracy, weapon state, enemy AI, run rules
 npm run build      # typecheck + production bundle
 ```
 
@@ -27,7 +35,7 @@ npm run build      # typecheck + production bundle
 | Open/close door | F | △ |
 | Timed run | Step on START, clear the course, finish on EXIT | |
 | Look: realistic / toon | L | — |
-| Reset / free practice | T | Touchpad |
+| Reset / free practice (also after you die) | T | Touchpad |
 | Start / pause | Click / Esc | ✕ or Options / Options |
 
 ## Reading order (how it works)
@@ -42,6 +50,8 @@ npm run build      # typecheck + production bundle
 9. `src/run.ts`: timed-run state machine (start pad → pop-up zones → exit), scoring and best time (pure, tested).
 10. `src/viewmodel.ts`: the rifle and gloved hands, modelled in code from extruded profiles and capsules, then baked into a few merged meshes.
 11. `src/look.ts`, `src/textures.ts`: the realistic/toon switch (PBR materials, environment light, tone mapping) and the code-drawn PBR textures.
+12. `src/combat.ts`, `src/senses.ts`: the enemy brain (idle, alert, engaging, dead), hit chance, health, and the `AI` / `DAMAGE` tuning constants. Pure and tested; `src/main.ts` feeds them line of sight and noise each frame. `src/enemy.ts` is the placeholder enemy model.
+13. `src/props.ts`: loads Blender-made `.glb` props (`public/models/crate.glb`).
 
 Dev: `?preview` in the URL hides the start overlay (for screenshots).
 
