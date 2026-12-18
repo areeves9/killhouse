@@ -48,3 +48,7 @@ Dev: `?preview` in the URL hides the start overlay (for screenshots).
 ## Devlog
 How the game and its stack evolve, with same-angle screenshots per milestone: [docs/devlog](docs/devlog/README.md).
 Capture a milestone with `npm run snapshot -- <tag>` while the dev server runs.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
